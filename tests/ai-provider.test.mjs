@@ -172,3 +172,21 @@ test("IA choisie sans clé serveur : 503 clair et aucune réservation de quota",
   assert.equal(parseBody(res).code, "ai_unconfigured");
   assert.equal(router.calls.length, 0);
 });
+
+test("le Studio de questions suit l'IA choisie (OpenAI), sans toucher à DeepSeek", async () => {
+  const { generate } = await import("../server/admin.mjs");
+  process.env.OPENAI_API_KEY = "sk-openai-test";
+  process.env.AI_PROVIDER = "openai";
+  const item = { part: 5, prompt: "The manager asked everyone to ______ the report on time.", options: [{ key: "A", text: "submit" }, { key: "B", text: "submits" }, { key: "C", text: "submitted" }, { key: "D", text: "submitting" }], correctKey: "A", explanation: "Après « to », infinitif." };
+  const router = makeRouter([{ match: "api.openai.com", handler: () => jsonResponse({
+    choices: [{ message: { content: JSON.stringify({ questions: [item], passage: null }) }, finish_reason: "stop" }],
+    usage: { prompt_tokens: 600, completion_tokens: 200 },
+  }) }]);
+  globalThis.fetch = router;
+  const out = await generate({ part: 5, quantity: 1, difficulty: 2, kind: "grammar", topic: "Office" });
+  assert.equal(out.questions.length, 1);
+  assert.equal(out.cost.provider, "openai");
+  assert.ok(router.calls.every((c) => c.url.includes("api.openai.com")));
+  const sent = JSON.parse(router.calls[0].init.body);
+  assert.equal(sent.temperature, undefined); // GPT-5 : température par défaut uniquement
+});

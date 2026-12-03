@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { readFileSync } from "node:fs";
 import {authConfigured, setupStatus, setupFirstAdmin, currentUser, login, listUsers, addUser, modifyUser, cookie, publicUser} from "./admin-users.mjs";
-import { DEEPSEEK_MODEL, computeCost } from "./deepseek-config.mjs";
+import { DEEPSEEK_MODEL } from "./deepseek-config.mjs";
 import { quotaConfigured, reserve, finalize, release, currentMonth, budgetLimits } from "./quota.mjs";
 import { clientIp } from "./rate-limit.mjs";
 import { listReports, setReportStatus } from "./report.mjs";
@@ -11,7 +11,8 @@ import { looksFrench, isEnglishContent } from "./bank/language.mjs";
 import { bankConfigured } from "./bank/db.mjs";
 import { handleBankAction, isBankAction } from "./bank/api.mjs";
 import { describeAi, saveAiSettings, getAiSettings, normalizeSettings } from "./ai-settings.mjs";
-import { chat, providerConfigured } from "./ai-provider.mjs";
+import { chat, providerConfigured, PROVIDERS } from "./ai-provider.mjs";
+import { extractJsonText } from "./explanation-schema.mjs";
 // Modèle partagé avec /api/explain (source unique : server/deepseek-config.mjs).
 export const MODEL = DEEPSEEK_MODEL;
 const CATEGORIES=JSON.parse(readFileSync(new URL("../data/categories.json",import.meta.url),"utf8"));
@@ -37,17 +38,19 @@ export { looksFrench, isEnglishContent };
 export async function generate(body, emit = () => {}) {
   const part=Number(body.part),quantity=Number(body.quantity),topic=String(body.topic||"").slice(0,120),difficulty=Number(body.difficulty),kind=String(body.kind||"");
   if(![5,6,7].includes(part)||!Number.isInteger(quantity)||quantity<1||quantity>20||![1,2,3].includes(difficulty)||!["grammar","vocabulary","email","memo","article","schedule","notice"].includes(kind))throw new Error("Paramètres de génération invalides");
-  if(!process.env.DEEPSEEK_API_KEY)throw new Error("Clé DEEPSEEK_API_KEY absente du serveur");
+  const ai=await getAiSettings();const aiLabel=PROVIDERS[ai.provider]?.label??"L'IA";
+  if(!providerConfigured(ai.provider))throw new Error("La clé API de l'IA choisie ("+aiLabel+") est absente du serveur");
   const directive=part===5?"Write independent sentence-completion items with a single blank (______); passage must be null.":"Write one original professional English document and related questions; passage must include title and documents, each document having a kind among email,memo,article,notice,schedule,letter,message and a body that is an array of paragraphs. For part 6, put numbered blanks (1)______, (2)______ etc. inside the document; for part 7, write reading-comprehension questions about the document.";
   const prompt=`Write EXACTLY ${quantity} original TOEIC Reading practice questions, difficulty ${difficulty}/3, part ${part}, type ${kind}, topic ${topic||"varied business topics"}. ${directive} LANGUAGE RULE: every question prompt, every answer option, and every passage title, document title and body paragraph MUST be written entirely in English, never in French, even if the topic above is written in French. Only the "explanation" field is written in French. Do not copy protected text or official test questions. Distribute the correct answers evenly across A/B/C/D. Each question has exactly one clearly defensible correct answer. Each question is {part: ${part}, prompt: string, options:[{key:"A",text:string},{key:"B",text:string},{key:"C",text:string},{key:"D",text:string}],correctKey:"A"|"B"|"C"|"D",explanation:string (in French),category:string (exactly one of: ${categoriesForPart(part).join(", ")})}. For parts 6/7 also add passage={title:string,documents:[{kind:string,title:string,body:string[]}]}. Reply only with {questions:Question[],passage:Passage|null}. For part 6, each question refers to a distinct numbered blank, in order.`;
-  emit("request_sent", "Demande envoyée à DeepSeek");
-  const response=await fetch("https://api.deepseek.com/chat/completions",{method:"POST",headers:{"Authorization":`Bearer ${process.env.DEEPSEEK_API_KEY}`,"Content-Type":"application/json"},body:JSON.stringify({model:MODEL,messages:[{role:"system",content:"You are an expert professional English test-item writer. Produce valid original exam-style practice content as JSON. Never copy branded test questions. Ensure exactly one correct choice and a coherent passage. All exam content (question prompts, options, passage titles and bodies) must be in fluent English only; only the explanation field is in French."},{role:"user",content:prompt}],response_format:{type:"json_object"},stream:false,temperature:0.6,max_tokens:8000}),signal:AbortSignal.timeout(90000)});
-  if(!response.ok)throw new Error(`DeepSeek HTTP ${response.status}`);
+  emit("request_sent", "Demande envoyée à "+aiLabel);
+  let out;
+  try{out=await chat(ai,{system:"You are an expert professional English test-item writer. Produce valid original exam-style practice content as JSON. Never copy branded test questions. Ensure exactly one correct choice and a coherent passage. All exam content (question prompts, options, passage titles and bodies) must be in fluent English only; only the explanation field is in French.",messages:[{role:"user",content:prompt}],json:true,temperature:0.6,maxTokens:8000,timeoutMs:90000});}
+  catch(e){throw new Error(e&&e.statusCode?aiLabel+" HTTP "+e.statusCode:aiLabel+" injoignable ou trop lent");}
   emit("response_received", "Réponse reçue : vérification des questions");
-  const payload=await response.json();const usage=computeCost(payload.usage);let result;
-  // Dès ici DeepSeek a facturé l'appel : toute erreur porte le coût réel pour le budget.
+  const usage=out.usage;let result;
+  // Dès ici le fournisseur a facturé l'appel : toute erreur porte le coût réel pour le budget.
   const bad=(message)=>Object.assign(new Error(message),{usage});
-  try{result=JSON.parse(payload?.choices?.[0]?.message?.content||"{}");}catch{throw bad("DeepSeek n'a pas renvoyé un JSON valide");}
+  try{result=JSON.parse(extractJsonText(out.content)||"{}");}catch{throw bad(aiLabel+" n'a pas renvoyé un JSON valide");}
   const questions=Array.isArray(result.questions)?result.questions:[];
   for(const q of questions)if(q&&typeof q==="object")q.category=categoriesForPart(part).includes(q.category)?q.category:null;
   if(questions.length!==quantity||!questions.every(x=>validateItem(x,part)))throw bad("Lot incomplet ou invalide. Réessayez avec moins de questions.");
@@ -123,7 +126,7 @@ export async function handleAdmin(req,res) {
   if(action==="session"&&req.method==="GET"){
    const state=await setupStatus();
    const u=state.configured ? await currentUser(req) : null;
-   return json(res,200,{authenticated:Boolean(u),user:u?publicUser(u):null,...state,configured:authConfigured(),generationConfigured:Boolean(process.env.DEEPSEEK_API_KEY),bankConfigured:bankConfigured(),publicationConfigured:Boolean(process.env.SUPABASE_URL&&process.env.SUPABASE_SERVICE_ROLE_KEY)});
+   return json(res,200,{authenticated:Boolean(u),user:u?publicUser(u):null,...state,configured:authConfigured(),generationConfigured:providerConfigured((await getAiSettings()).provider),bankConfigured:bankConfigured(),publicationConfigured:Boolean(process.env.SUPABASE_URL&&process.env.SUPABASE_SERVICE_ROLE_KEY)});
   }
   if(req.method!=="POST")return json(res,405,{error:"Méthode non autorisée"});
   if(!sameOrigin(req)||!String(req.headers["content-type"]||"").startsWith("application/json"))return json(res,403,{error:"Origine non autorisée"});

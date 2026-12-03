@@ -20,7 +20,9 @@ import {
   OPTION_KEYS, answerBalance, categoriesForPart, checkPassageGroup, checkQuestion, outcomeFor, passageWordCount, rebalanceAnswers,
 } from "./quality.mjs";
 import { lshBands, passageHash, passageText, questionHash, similarWithin, similarityText } from "./text.mjs";
-import { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, addUsage, computeCost } from "../deepseek-config.mjs";
+import { addUsage } from "../deepseek-config.mjs";
+import { chat, providerConfigured, PROVIDERS } from "../ai-provider.mjs";
+import { getAiSettings } from "../ai-settings.mjs";
 import { budgetLimits, currentMonth, finalize, quotaConfigured, release, reserve } from "../quota.mjs";
 
 /** À incrémenter à chaque modification des prompts (traçabilité : « version de création »). */
@@ -170,41 +172,36 @@ class DeepSeekError extends Error {
 }
 
 async function callDeepSeek({ system, user, maxTokens, timeoutMs, temperature }) {
-  const key = process.env.DEEPSEEK_API_KEY;
-  if (!key) throw new DeepSeekError("DEEPSEEK_API_KEY absente du serveur.", { retry: false });
-  const payload = {
-    model: DEEPSEEK_MODEL,
-    messages: [{ role: "system", content: system }, { role: "user", content: user }],
-    response_format: { type: "json_object" },
-    max_tokens: maxTokens,
-    temperature,
-    stream: false,
-  };
-  if (String(process.env.DEEPSEEK_THINKING_ENABLED ?? "false") !== "true") payload.thinking = { type: "disabled" };
-  let res;
+  // Nom conservé : l'appel suit désormais l'IA choisie par l'administrateur.
+  const settings = await getAiSettings();
+  const label = PROVIDERS[settings.provider]?.label ?? "L'IA";
+  if (!providerConfigured(settings.provider)) {
+    throw new DeepSeekError(`La clé API de ${label} est absente du serveur.`, { retry: false, status: 503 });
+  }
+  let result;
   try {
-    res = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(Math.max(3000, timeoutMs)),
+    result = await chat(settings, {
+      system,
+      messages: [{ role: "user", content: user }],
+      json: true,
+      maxTokens,
+      temperature,
+      timeoutMs: Math.max(3000, timeoutMs),
     });
   } catch (e) {
-    throw new DeepSeekError(e?.name === "TimeoutError" ? "DeepSeek n'a pas répondu à temps." : "DeepSeek injoignable.");
+    if (e?.statusCode) {
+      // 401/402/403 : clé refusée, solde insuffisant… → inutile de réessayer immédiatement.
+      throw new DeepSeekError(`${label} a répondu ${e.statusCode}.`, { status: e.statusCode, retry: ![401, 402, 403].includes(e.statusCode) });
+    }
+    throw new DeepSeekError(e?.name === "AbortError" || e?.name === "TimeoutError" ? `${label} n'a pas répondu à temps.` : `${label} injoignable.`);
   }
-  if (!res.ok) {
-    // 401/402/403 : clé refusée, solde insuffisant… → inutile de réessayer immédiatement.
-    throw new DeepSeekError(`DeepSeek a répondu ${res.status}.`, { status: res.status, retry: ![401, 402, 403].includes(res.status) });
-  }
-  const data = await res.json().catch(() => null);
-  const usage = computeCost(data?.usage);
-  const choice = data?.choices?.[0];
-  if (!choice) throw new DeepSeekError("Réponse DeepSeek vide.", { usage });
-  if (choice.finish_reason === "length") throw new DeepSeekError("Réponse DeepSeek tronquée (lot trop gros).", { usage });
+  const { usage } = result;
+  if (!result.content) throw new DeepSeekError(`Réponse de ${label} vide.`, { usage });
+  if (result.truncated) throw new DeepSeekError(`Réponse de ${label} tronquée (lot trop gros).`, { usage });
   try {
-    return { json: parseJsonContent(choice.message?.content), usage };
+    return { json: parseJsonContent(result.content), usage };
   } catch {
-    throw new DeepSeekError("DeepSeek n'a pas renvoyé un JSON valide.", { usage });
+    throw new DeepSeekError(`${label} n'a pas renvoyé un JSON valide.`, { usage });
   }
 }
 
@@ -429,8 +426,9 @@ const DEADLINE_SAFETY_MS = 6000;
  * @param {{jobId?:string, worker?:string, deadline?:number}} opts  `deadline` : instant (ms) à ne pas dépasser
  */
 export async function processNext({ jobId = null, worker = "web", deadline = Date.now() + 50_000 } = {}) {
-  if (!process.env.DEEPSEEK_API_KEY) {
-    throw new BankError("DEEPSEEK_API_KEY n'est pas configurée côté serveur : génération impossible.", { status: 503, expose: true });
+  const aiNow = await getAiSettings();
+  if (!providerConfigured(aiNow.provider)) {
+    throw new BankError(`${PROVIDERS[aiNow.provider].envKey} n'est pas configurée côté serveur (IA choisie : ${PROVIDERS[aiNow.provider].label}) : génération impossible.`, { status: 503, expose: true });
   }
   const claim = await rpc("gen_claim_batch", { p_job: jobId, p_lease_seconds: 150, p_worker: worker });
   if (!claim) return { status: "idle" };
@@ -561,8 +559,9 @@ export async function createJob(input, user) {
   if (user.role !== "admin" && plan.total > lim.editorMax) {
     throw new BankError(`Les éditeurs peuvent générer ${lim.editorMax} questions au plus ; demandez à un administrateur.`, { status: 403, expose: true });
   }
-  if (!process.env.DEEPSEEK_API_KEY) {
-    throw new BankError("DEEPSEEK_API_KEY n'est pas configurée côté serveur.", { status: 503, expose: true });
+  const aiNow = await getAiSettings();
+  if (!providerConfigured(aiNow.provider)) {
+    throw new BankError(`${PROVIDERS[aiNow.provider].envKey} n'est pas configurée côté serveur (IA choisie : ${PROVIDERS[aiNow.provider].label}).`, { status: 503, expose: true });
   }
   if (quotaConfigured()) {
     const remaining = await remainingBudgetUsd();

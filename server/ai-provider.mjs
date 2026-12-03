@@ -89,7 +89,7 @@ function httpError(status, raw) {
  * @param {object} request   { system, messages:[{role,content}], json, maxTokens, userId, timeoutMs }
  * @returns {Promise<{content:string, usage:object}>}
  */
-export async function chat(settings, { system, messages, json = false, maxTokens = 1024, userId, timeoutMs, mask = (t) => t } = {}) {
+export async function chat(settings, { system, messages, json = false, maxTokens = 1024, temperature, userId, timeoutMs, mask = (t) => t } = {}) {
   const provider = PROVIDERS[settings.provider];
   if (!provider) throw new Error("Fournisseur d'IA inconnu.");
   const apiKey = String(process.env[provider.envKey] ?? "").trim();
@@ -111,6 +111,7 @@ export async function chat(settings, { system, messages, json = false, maxTokens
         body: JSON.stringify({
           model: settings.model,
           max_tokens: maxTokens,
+          ...(temperature !== undefined ? { temperature } : {}),
           ...(system ? { system } : {}),
           messages,
           ...(userId ? { metadata: { user_id: String(userId).slice(0, 256) } } : {}),
@@ -126,6 +127,7 @@ export async function chat(settings, { system, messages, json = false, maxTokens
       const usage = { inputTokens, outputTokens, cacheHitTokens: cacheHit };
       return {
         content,
+        truncated: data?.stop_reason === "max_tokens",
         usage: { ...usage, estimatedUsd: costFromTokens(usage, price), model: settings.model, provider: settings.provider },
       };
     }
@@ -137,6 +139,8 @@ export async function chat(settings, { system, messages, json = false, maxTokens
     };
     if (settings.provider === "openai") body.max_completion_tokens = maxTokens;
     else body.max_tokens = maxTokens;
+    // GPT-5 n'accepte que la température par défaut.
+    if (temperature !== undefined && settings.provider !== "openai") body.temperature = temperature;
     if (json) body.response_format = { type: "json_object" };
     if (settings.provider === "deepseek" && String(process.env.DEEPSEEK_THINKING_ENABLED).toLowerCase() !== "true") {
       body.thinking = { type: "disabled" };
@@ -152,15 +156,17 @@ export async function chat(settings, { system, messages, json = false, maxTokens
     if (!res.ok) throw httpError(res.status, mask(await res.text().catch(() => "")));
     const data = await res.json();
     const content = String(data?.choices?.[0]?.message?.content ?? "");
+    const truncated = data?.choices?.[0]?.finish_reason === "length";
     if (settings.provider === "deepseek" && price.input === 0.15 && price.output === 0.6) {
       // Tarif officiel : on garde le calcul historique (heures de pointe comprises).
-      return { content, usage: { ...computeCost(data?.usage, { model: settings.model }), provider: settings.provider } };
+      return { content, truncated, usage: { ...computeCost(data?.usage, { model: settings.model }), provider: settings.provider } };
     }
     const inputTokens = Number(data?.usage?.prompt_tokens) || 0;
     const cacheHit = Number(data?.usage?.prompt_cache_hit_tokens ?? data?.usage?.prompt_tokens_details?.cached_tokens) || 0;
     const usage = { inputTokens, outputTokens: Number(data?.usage?.completion_tokens) || 0, cacheHitTokens: cacheHit };
     return {
       content,
+      truncated,
       usage: { ...usage, estimatedUsd: costFromTokens(usage, price), model: settings.model, provider: settings.provider },
     };
   } finally {
