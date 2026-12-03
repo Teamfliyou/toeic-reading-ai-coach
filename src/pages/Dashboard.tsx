@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { PARTS } from "@/lib/parts";
 import TopNav from "@/components/TopNav";
-import { useSettings } from "@/lib/SettingsContext";
 import { readSessions, type Session } from "@/lib/progress";
 import { DATA_EVENT, readCards, dueNow, myAttempts } from "@/lib/tracker";
 import type { ReviewCard } from "@/lib/srs";
@@ -13,21 +12,21 @@ import GoalSummary from "@/components/GoalSummary";
 import { answeredToday, daysUntil, latestExamScore } from "@/lib/goals";
 import { readExamHistory, readGoals } from "@/lib/goalsStore";
 import { currentStreak } from "@/lib/stats";
+import { analyzeErrors } from "@/lib/errorProfile";
 
 const DAY_LABELS = ["L", "M", "M", "J", "V", "S", "D"];
 
 export default function Dashboard() {
-  const { hasPersonalKey } = useSettings();
   const [history, setHistory] = useState<Session[]>([]);
   const [cards, setCards] = useState<ReviewCard[]>([]);
   const [dueCount, setDueCount] = useState(0);
   const [diagnostic, setDiagnostic] = useState<DiagnosticResult | null>(null);
-  const [hasServerKey, setHasServerKey] = useState<boolean | null>(null);
+  const [aiReady, setAiReady] = useState<boolean | null>(null);
   useEffect(() => {
     const refresh = () => { setCards(readCards().filter(c => !c.mastered)); setDueCount(dueNow().length); };
     setHistory(readSessions()); refresh(); setDiagnostic(readDiagnostic());
     window.addEventListener(DATA_EVENT, refresh);
-    fetch("/api/health").then(r => r.json()).then((d: { hasDeepSeekKey?: boolean }) => setHasServerKey(Boolean(d.hasDeepSeekKey))).catch(() => setHasServerKey(false));
+    fetch("/api/health").then(r => r.json()).then((d: { aiReady?: boolean }) => setAiReady(Boolean(d.aiReady))).catch(() => setAiReady(false));
     return () => window.removeEventListener(DATA_EVENT, refresh);
   }, []);
   const lessonCount = readLessons().filter(l => l.status === "ready").length;
@@ -37,6 +36,7 @@ export default function Dashboard() {
 
   const goals = readGoals();
   const attempts = myAttempts();
+  const recurringThemes = analyzeErrors(attempts).filter(t => t.recurring).length;
   const daysLeft = daysUntil(goals.examDate);
   const todayCount = answeredToday(attempts);
   const streak = currentStreak(attempts);
@@ -135,8 +135,10 @@ export default function Dashboard() {
 
       <GoalSummary />
 
+      <section className="lexora-card lexora-review"><h2>Mon coach personnel</h2><p className="lexora-muted">{recurringThemes ? `${recurringThemes} type${recurringThemes > 1 ? "s" : ""} d'erreur revien${recurringThemes > 1 ? "nent" : "t"} souvent : ton professeur peut te rédiger un cours dédié.` : "Ton professeur analyse tes erreurs et te prépare des cours sur mesure dès que les mêmes pièges reviennent."}</p><div className="lexora-reviewlinks"><a href="#/coach" className="lexora-secondary">Ouvrir mon coach →</a></div></section>
+
       <section className="lexora-card lexora-review"><h2>Réviser mes erreurs</h2><p className="lexora-muted">{cards.length ? `${cards.length} question(s) en cours de révision.` : "Vos erreurs seront enregistrées au fil de vos séances, pour faciliter vos révisions."}</p><div className="lexora-reviewlinks">{([5, 6, 7] as const).map(part => { const count = cards.filter(c => c.part === part).length; return count ? <a key={part} href={`#/review/part${part}`} className="lexora-secondary">Partie {part} · {count} →</a> : null; })}</div></section>
-      {hasServerKey === false && !hasPersonalKey && <div className="lexora-notice" role="status">Les explications personnalisées ne sont pas encore activées. Ajoutez une clé DeepSeek dans les paramètres pour les utiliser. Les exercices restent accessibles.</div>}
+      {aiReady === false && <div className="lexora-notice" role="status">Le coach IA n'est pas encore activé par l'administrateur du site. Les exercices restent accessibles.</div>}
       <footer className="lexora-subtle" style={{ marginTop: 42, display: "flex", gap: 16, flexWrap: "wrap" }}><span>Lernoviq · Préparation indépendante à l'anglais professionnel. Nom de marque provisoire.</span><a className="lexora-admin-link" href="#/admin">Administration</a></footer>
     </main>
   </div>;

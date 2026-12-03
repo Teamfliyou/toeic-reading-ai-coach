@@ -19,7 +19,7 @@ beforeEach(() => {
   resetAuthCache();
   clearSupabaseEnv();
   process.env.DEEPSEEK_API_KEY = "sk-server-key-000000000000";
-  delete process.env.AI_FREE_REQUIRES_AUTH;
+  process.env.AI_FREE_REQUIRES_AUTH = "false"; // mode sans connexion : testé séparément
 });
 afterEach(() => {
   globalThis.fetch = originalFetch;
@@ -127,12 +127,12 @@ test("erreur DeepSeek 500 : la réservation est libérée", async () => {
   assert.ok(!router.calls.some((c) => c.url.includes("ai_finalize_explain")));
 });
 
-test("clé personnelle refusée (401 DeepSeek) : 401 key_invalid", async () => {
+test("clé du serveur refusée (401 fournisseur) : 503 ai_key_invalid, jamais 401 pour l'élève", async () => {
   globalThis.fetch = makeRouter([{ match: "api.deepseek.com", handler: () => textResponse("{}", 401) }]);
   const res = makeRes();
-  await handleExplain(makeReq({ headers: { "x-deepseek-api-key": "sk-mauvaise-cle-0000" }, body }), res);
-  assert.equal(res.statusCode, 401);
-  assert.equal(parseBody(res).code, "key_invalid");
+  await handleExplain(makeReq({ body }), res);
+  assert.equal(res.statusCode, 503);
+  assert.equal(parseBody(res).code, "ai_key_invalid");
 });
 
 test("anonyme : quota quotidien et débit appliqués à la réservation", async () => {

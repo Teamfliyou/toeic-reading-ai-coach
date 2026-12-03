@@ -11,7 +11,6 @@ import ScoreBoard from "./ScoreBoard";
 import { recordAnswer } from "@/lib/tracker";
 import { OFFLINE_AI_MESSAGE } from "@/lib/online";
 import { startLesson, completeLesson, failLesson, type GeneratedLesson } from "@/lib/lessons";
-import { useSettings } from "@/lib/SettingsContext";
 import { getAccessToken } from "@/lib/supabaseAuth";
 
 const KIND_LABELS: Record<string, string> = {
@@ -52,7 +51,6 @@ export default function Part6Inline({
   const [finished, setFinished] = useState(false);
   const [expl, setExpl] = useState<ActiveExplanation | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  const { apiKey } = useSettings();
 
   const groups = useMemo(
     () =>
@@ -151,7 +149,6 @@ export default function Part6Inline({
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
         };
-        if (apiKey) headers["X-DeepSeek-Api-Key"] = apiKey;
         const token = await getAccessToken();
         if (token) headers.Authorization = `Bearer ${token}`;
         const res = await fetch("/api/explain", {
@@ -206,7 +203,7 @@ export default function Part6Inline({
         explainAborts.current.delete(controller);
       }
     },
-    [apiKey]
+    []
   );
 
   // Évite un double traitement (double-clic) : une seule réponse par blanc.

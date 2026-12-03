@@ -59,7 +59,7 @@ beforeEach(() => {
   clearSupabaseEnv();
   process.env.DEEPSEEK_API_KEY = "sk-server-key-000000000000";
   delete process.env.ALLOW_SERVER_KEY_FALLBACK;
-  delete process.env.AI_FREE_REQUIRES_AUTH;
+  process.env.AI_FREE_REQUIRES_AUTH = "false"; // mode sans connexion : testé séparément
   delete process.env.AI_PER_MINUTE;
   delete process.env.AI_DAILY_LIMIT;
   delete process.env.EXPLAIN_RATE_LIMIT;

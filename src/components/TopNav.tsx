@@ -3,7 +3,7 @@ import SettingsButton from "@/components/SettingsButton";
 import { currentStreak } from "@/lib/stats";
 import { myAttempts } from "@/lib/tracker";
 
-export type NavId = "home" | "practice" | "exam" | "review" | "lessons" | "vocab" | "stats" | "none";
+export type NavId = "home" | "practice" | "exam" | "review" | "lessons" | "coach" | "vocab" | "stats" | "none";
 
 const ITEMS: { id: NavId; label: string; href: string }[] = [
   { id: "home", label: "Accueil", href: "#/" },
@@ -11,6 +11,7 @@ const ITEMS: { id: NavId; label: string; href: string }[] = [
   { id: "exam", label: "Examen blanc", href: "#/exam" },
   { id: "review", label: "Révisions", href: "#/review" },
   { id: "lessons", label: "Leçons", href: "#/lessons" },
+  { id: "coach", label: "Mon coach", href: "#/coach" },
   { id: "vocab", label: "Mes mots", href: "#/vocab" },
   { id: "stats", label: "Statistiques", href: "#/stats" },
 ];

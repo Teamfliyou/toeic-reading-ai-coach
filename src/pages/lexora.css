@@ -110,3 +110,18 @@ min-height:100vh;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans
 .lexora-admin-input{display:block;width:100%;border:1px solid var(--line2);border-radius:14px;background:#fff;padding:12px;color:var(--ink);font-size:14px;margin-top:8px;outline-offset:2px}
 .lexora-admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:19px}.lexora-admin-grid label,.lexora-card>label{font-size:13px;font-weight:600;color:#3E424C}.lexora-admin-question{padding:20px 0;border-top:1px solid var(--line);font-size:14px;line-height:1.65}.lexora-admin-question p{margin:10px 0;color:var(--muted)}.lexora-admin-document{border:1px solid var(--line);border-radius:18px;padding:20px;background:var(--bg);margin:14px 0;line-height:1.7;font-size:14px}@media(max-width:640px){.lexora-admin-grid{grid-template-columns:1fr}}
 .lexora-generation-status{border:1px solid var(--line);background:#fff;border-radius:20px;padding:20px}.lexora-generation-status ol{padding:0;margin:18px 0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.lexora-generation-status li{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--muted)}.lexora-generation-status li span{width:25px;height:25px;border-radius:100%;background:var(--track);color:var(--muted);display:grid;place-items:center;flex:none;font-weight:700}.lexora-generation-status li.active{color:var(--ink);font-weight:700}.lexora-generation-status li.active span{background:var(--ink);color:var(--lime)}.lexora-generation-status li.done{color:#176443}.lexora-generation-status li.done span{background:var(--lime);color:var(--ink)}@media(max-width:680px){.lexora-generation-status ol{grid-template-columns:1fr 1fr}}
+/* Mon coach : analyse des erreurs et cours dédiés */
+.coach-theme{display:grid;grid-template-columns:1fr auto;gap:14px 20px;align-items:center}
+.coach-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:flex-end}
+.coach-block{margin-top:26px}
+.coach-block h3{font-size:19px;margin-bottom:10px}
+.coach-block p,.coach-block li{line-height:1.65}
+.coach-diagnostic{padding:18px 20px;border-radius:18px;background:var(--lilac)}
+.coach-diagnostic h3{margin-bottom:8px}
+.coach-rule{padding:14px 0;border-top:1px solid var(--line)}
+.coach-rule h4{margin:0 0 6px;font-size:16px}
+.coach-example{padding:10px 14px;border-left:3px solid var(--lime);background:var(--track);border-radius:0 12px 12px 0}
+.coach-exercise{padding:16px 0;border-top:1px solid var(--line)}
+.coach-choices{display:grid;gap:8px;margin-top:10px}
+.coach-goal{margin-top:26px;padding:16px 18px;border-radius:18px;background:var(--lime)}
+@media(max-width:700px){.coach-theme{grid-template-columns:1fr}.coach-actions{justify-content:flex-start}}

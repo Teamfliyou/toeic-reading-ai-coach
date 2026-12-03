@@ -27,6 +27,7 @@ export const AUDIT_ACTIONS = [
   "bank.delete",
   "generation.create",
   "generation.control",
+  "ai.settings",
 ];
 
 function config() {

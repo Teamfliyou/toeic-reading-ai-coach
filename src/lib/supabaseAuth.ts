@@ -37,25 +37,46 @@ interface TokenResponse {
   message?: string;
 }
 
+/** Vrai : session gardée dans le localStorage (« rester connecté »). Faux : onglet seulement. */
+let remembered = true;
 let current: AuthSession | null = readStored();
 const listeners = new Set<(session: AuthSession | null) => void>();
 
-function readStored(): AuthSession | null {
-  if (typeof localStorage === "undefined") return null;
+function parseStored(raw: string | null): AuthSession | null {
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
-    if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthSession;
-    return parsed?.accessToken && parsed?.user?.id ? parsed : null;
+    return parsed?.accessToken && parsed?.refreshToken && parsed?.user?.id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function readStored(): AuthSession | null {
+  try {
+    const persistent = typeof localStorage === "undefined" ? null : parseStored(localStorage.getItem(SESSION_STORAGE_KEY));
+    if (persistent) {
+      remembered = true;
+      return persistent;
+    }
+    const temporary = typeof sessionStorage === "undefined" ? null : parseStored(sessionStorage.getItem(SESSION_STORAGE_KEY));
+    if (temporary) remembered = false;
+    return temporary;
   } catch {
     return null;
   }
 }
 
 function writeStored(session: AuthSession | null) {
-  if (typeof localStorage === "undefined") return;
-  if (session) localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
-  else localStorage.removeItem(SESSION_STORAGE_KEY);
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(SESSION_STORAGE_KEY);
+    if (typeof sessionStorage !== "undefined") sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    if (!session) return;
+    const target = remembered ? localStorage : sessionStorage;
+    target.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    /* Stockage bloqué : la session reste en mémoire pour cet onglet. */
+  }
 }
 
 function emit() {
@@ -102,26 +123,54 @@ export function toSession(payload: TokenResponse | null): AuthSession | null {
   };
 }
 
+/** Erreur d'authentification portant le code HTTP (0 : réseau indisponible). */
+export class AuthError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function request(path: string, init: RequestInit = {}): Promise<TokenResponse> {
-  const response = await fetch(new URL(path, supabaseUrl), {
-    ...init,
-    headers: {
-      apikey: supabasePublishableKey,
-      "Content-Type": "application/json",
-      ...(init.headers ?? {}),
-    },
-  });
+  let response: Response;
+  try {
+    response = await fetch(new URL(path, supabaseUrl), {
+      ...init,
+      headers: {
+        apikey: supabasePublishableKey,
+        "Content-Type": "application/json",
+        ...(init.headers ?? {}),
+      },
+    });
+  } catch {
+    throw new AuthError("Connexion impossible : vérifiez votre accès à internet.", 0);
+  }
   const text = await response.text();
-  const data = (text ? JSON.parse(text) : null) as TokenResponse | null;
+  let data: TokenResponse | null = null;
+  try {
+    data = text ? (JSON.parse(text) as TokenResponse) : null;
+  } catch {
+    data = null;
+  }
   if (!response.ok) {
-    throw new Error(
-      data?.error_description ||
-        data?.msg ||
-        data?.message ||
-        "Échec de l'authentification."
+    throw new AuthError(
+      friendlyMessage(data?.error_description || data?.msg || data?.message, response.status),
+      response.status
     );
   }
   return data ?? {};
+}
+
+/** Messages d'erreur Supabase traduits pour l'élève. */
+export function friendlyMessage(raw: string | undefined, status: number): string {
+  const text = (raw ?? "").toLowerCase();
+  if (text.includes("invalid login") || text.includes("invalid_credentials")) return "E-mail ou mot de passe incorrect.";
+  if (text.includes("email not confirmed")) return "Adresse e-mail non confirmée : ouvrez le message reçu puis reconnectez-vous.";
+  if (text.includes("already registered") || text.includes("already been registered")) return "Un compte existe déjà avec cette adresse : connectez-vous.";
+  if (text.includes("password should be") || text.includes("weak")) return "Mot de passe trop faible : 8 caractères minimum, mélangez lettres et chiffres.";
+  if (text.includes("rate limit") || status === 429) return "Trop de tentatives. Patientez quelques minutes puis réessayez.";
+  return raw || "Échec de l'authentification.";
 }
 
 let refreshInFlight: Promise<AuthSession | null> | null = null;
@@ -137,20 +186,23 @@ async function refreshSession(): Promise<AuthSession | null> {
     const session = toSession(data);
     setSession(session);
     return session;
-  } catch {
-    setSession(null);
+  } catch (error) {
+    // Seul un refus du serveur (jeton révoqué ou expiré) ferme la session.
+    // Hors ligne, on garde la session : l'élève reste connecté sur son appareil.
+    if (error instanceof AuthError && error.status >= 400 && error.status < 500) setSession(null);
     return null;
   }
 }
 
-/** Connexion par e-mail + mot de passe. */
-export async function signIn(email: string, password: string): Promise<AuthSession> {
+/** Connexion par e-mail + mot de passe. `remember` : rester connecté après fermeture. */
+export async function signIn(email: string, password: string, remember = true): Promise<AuthSession> {
   const data = await request("/auth/v1/token?grant_type=password", {
     method: "POST",
     body: JSON.stringify({ email: email.trim(), password }),
   });
   const session = toSession(data);
   if (!session) throw new Error("Réponse d'authentification invalide.");
+  remembered = remember;
   setSession(session);
   return session;
 }
@@ -161,7 +213,8 @@ export async function signIn(email: string, password: string): Promise<AuthSessi
  */
 export async function signUp(
   email: string,
-  password: string
+  password: string,
+  remember = true
 ): Promise<{ needsConfirmation: boolean }> {
   const data = await request("/auth/v1/signup", {
     method: "POST",
@@ -169,10 +222,16 @@ export async function signUp(
   });
   const session = toSession(data);
   if (session) {
+    remembered = remember;
     setSession(session);
     return { needsConfirmation: false };
   }
   return { needsConfirmation: true };
+}
+
+/** Envoie un e-mail de réinitialisation du mot de passe. */
+export async function resetPassword(email: string): Promise<void> {
+  await request("/auth/v1/recover", { method: "POST", body: JSON.stringify({ email: email.trim() }) });
 }
 
 /** Déconnexion (la session locale est effacée même si l'appel échoue). */

@@ -7,7 +7,6 @@ import type {
   Passage,
   Question,
 } from "@/lib/types";
-import { useSettings } from "@/lib/SettingsContext";
 import { getAccessToken } from "@/lib/supabaseAuth";
 import ProgressBar from "./ProgressBar";
 import { recordAnswer } from "@/lib/tracker";
@@ -51,7 +50,6 @@ export default function PracticeClient({
   const explainAbort = useRef<AbortController | null>(null);
   // Début de la question affichée, pour mesurer le temps de réponse.
   const shownAt = useRef(performance.now());
-  const { apiKey } = useSettings();
 
   const question = questions[index];
   const passage = question?.passageId
@@ -106,7 +104,6 @@ export default function PracticeClient({
         const headers: Record<string, string> = {
           "Content-Type": "application/json",
         };
-        if (apiKey) headers["X-DeepSeek-Api-Key"] = apiKey;
         const token = await getAccessToken();
         if (token) headers.Authorization = `Bearer ${token}`;
         const res = await fetch("/api/explain", {
@@ -154,7 +151,7 @@ export default function PracticeClient({
         }
       }
     },
-    [apiKey, question]
+    [question]
   );
 
   const handleValidate = useCallback(() => {

@@ -13,6 +13,8 @@ import {
   signIn as apiSignIn,
   signOut as apiSignOut,
   signUp as apiSignUp,
+  resetPassword as apiResetPassword,
+  getAccessToken,
   type AuthSession,
 } from "./supabaseAuth";
 
@@ -24,8 +26,9 @@ interface AuthContextValue {
   isOpen: boolean;
   open: () => void;
   close: () => void;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string) => Promise<{ needsConfirmation: boolean }>;
+  signIn: (email: string, password: string, remember?: boolean) => Promise<void>;
+  signUp: (email: string, password: string, remember?: boolean) => Promise<{ needsConfirmation: boolean }>;
+  resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -36,15 +39,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isOpen, setIsOpen] = useState(false);
 
   useEffect(() => onAuthChange(setSession), []);
+  // Au démarrage, renouvelle un jeton périmé : une session « mémorisée » depuis
+  // longtemps est ainsi validée (ou fermée) avant le premier appel au coach.
+  useEffect(() => {
+    void getAccessToken();
+  }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    await apiSignIn(email, password);
+  const signIn = useCallback(async (email: string, password: string, remember = true) => {
+    await apiSignIn(email, password, remember);
   }, []);
 
   const signUp = useCallback(
-    (email: string, password: string) => apiSignUp(email, password),
+    (email: string, password: string, remember = true) => apiSignUp(email, password, remember),
     []
   );
+  const resetPassword = useCallback((email: string) => apiResetPassword(email), []);
 
   const signOut = useCallback(async () => {
     await apiSignOut();
@@ -64,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         close,
         signIn,
         signUp,
+        resetPassword,
         signOut,
       }}
     >

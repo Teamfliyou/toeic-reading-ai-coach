@@ -18,7 +18,7 @@ export function storeConfigured() {
   return config() !== null;
 }
 
-async function rest(path, { method = "GET", body, prefer, timeoutMs = 6000 } = {}) {
+export async function rest(path, { method = "GET", body, prefer, timeoutMs = 6000 } = {}) {
   const cfg = config();
   if (!cfg) return null;
 

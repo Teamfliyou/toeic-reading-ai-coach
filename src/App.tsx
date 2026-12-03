@@ -2,9 +2,10 @@ import "@/pages/phase2.css";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { Part } from "@/lib/types";
 import { SettingsProvider } from "@/lib/SettingsContext";
-import { AuthProvider } from "@/lib/AuthContext";
+import { AuthProvider, useAuth } from "@/lib/AuthContext";
+import AuthGate from "@/components/AuthGate";
+const Coach = lazy(() => import("@/pages/Coach"));
 import SettingsModal from "@/components/SettingsModal";
-import AuthModal from "@/components/AuthModal";
 import Dashboard from "@/pages/Dashboard";
 import Practice from "@/pages/Practice";
 import Diagnostic from "@/pages/Diagnostic";
@@ -42,6 +43,7 @@ const TITLES: [RegExp, string][] = [
   [/^#\/lessons/, "Mes leçons"],
   [/^#\/diagnostic/, "Diagnostic"],
   [/^#\/listening/, "Listening · Partie 2"],
+  [/^#\/coach/, "Mon coach"],
   [/^#\/admin/, "Administration"],
 ];
 
@@ -87,11 +89,18 @@ function useHashRoute() {
   return hash;
 }
 
-export default function App() {
-  const hash = useHashRoute();
+/** Contenu de l'application, réservé aux comptes connectés (l'administration a sa propre connexion). */
+function Shell({ hash }: { hash: string }) {
+  const { enabled, session } = useAuth();
   const firstRender = useRef(true);
-  useEffect(startTracking, []);
   useRouteAnnouncements(hash, firstRender);
+  const isAdminRoute = hash === "#/admin";
+  const locked = enabled && !session && !isAdminRoute;
+  useEffect(() => {
+    if (!locked) startTracking();
+  }, [locked]);
+  if (locked) return <AuthGate />;
+
   const match = hash.match(/^#\/practice\/(part[567])(\?.*)?$/);
   const reviewMatch = hash.match(/^#\/review\/(part[567])$/);
   const content = hash === "#/lessons" ? (
@@ -108,9 +117,11 @@ export default function App() {
     <Vocab />
   ) : hash === "#/review" ? (
     <Review />
+  ) : hash === "#/coach" ? (
+    <Suspense fallback={<div className="lexora-page"><main className="lexora-shell lexora-content" role="status">Chargement de votre coach…</main></div>}><Coach /></Suspense>
   ) : hash === "#/adaptive" ? (
     <Adaptive />
-  ) : hash === "#/admin" ? (
+  ) : isAdminRoute ? (
     <Suspense fallback={<div className="lexora-page"><main className="lexora-shell lexora-content" role="status">Chargement de l'administration…</main></div>}><Admin /></Suspense>
   ) : hash === "#/diagnostic" ? (
     <Diagnostic />
@@ -122,14 +133,22 @@ export default function App() {
     <Dashboard />
   );
   return (
+    <>
+      <SkipLink />
+      {content}
+      <MobileTabBar hash={hash} />
+      <OfflineBanner />
+      <SettingsModal />
+    </>
+  );
+}
+
+export default function App() {
+  const hash = useHashRoute();
+  return (
     <SettingsProvider>
       <AuthProvider>
-        <SkipLink />
-        {content}
-        <MobileTabBar hash={hash} />
-        <OfflineBanner />
-        <SettingsModal />
-        <AuthModal />
+        <Shell hash={hash} />
       </AuthProvider>
     </SettingsProvider>
   );

@@ -1,0 +1,178 @@
+import { useCallback, useEffect, useState } from "react";
+
+type Price = { input: number; cacheHit?: number; output: number };
+interface ProviderInfo {
+  id: string;
+  label: string;
+  configured: boolean;
+  envKey: string;
+  defaultModel: string;
+  models: { id: string; label: string; price: Price }[];
+}
+interface AiState {
+  current: { provider: string; model: string; source: string; price: Price; updatedBy?: string | null; updatedAt?: string };
+  providers: ProviderInfo[];
+  persistence: boolean;
+}
+interface TestResult {
+  ok: boolean;
+  message: string;
+  latencyMs?: number;
+  sample?: string;
+  costUsd?: number;
+}
+
+/** Choix de l'IA du site : un seul fournisseur et un seul modèle pour tous les élèves. */
+export default function AiTab({ request }: { request: (action: string, body: unknown) => Promise<unknown> }) {
+  const [state, setState] = useState<AiState | null>(null);
+  const [provider, setProvider] = useState("deepseek");
+  const [model, setModel] = useState("");
+  const [priceIn, setPriceIn] = useState("");
+  const [priceOut, setPriceOut] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [test, setTest] = useState<TestResult | null>(null);
+
+  const apply = useCallback((data: AiState) => {
+    setState(data);
+    setProvider(data.current.provider);
+    setModel(data.current.model);
+    const catalog = data.providers.find((p) => p.id === data.current.provider)?.models.find((m) => m.id === data.current.model)?.price;
+    const custom = !catalog || catalog.input !== data.current.price.input || catalog.output !== data.current.price.output;
+    setPriceIn(custom ? String(data.current.price.input) : "");
+    setPriceOut(custom ? String(data.current.price.output) : "");
+  }, []);
+
+  useEffect(() => {
+    request("ai-settings", {})
+      .then((d) => apply(d as AiState))
+      .catch((e) => setError(String(e instanceof Error ? e.message : e)));
+  }, [request, apply]);
+
+  if (!state) return <section className="lexora-card">{error || "Chargement du réglage de l'IA…"}</section>;
+  const info = state.providers.find((p) => p.id === provider);
+  const body = () => ({
+    provider,
+    model: model.trim(),
+    price:
+      priceIn !== "" || priceOut !== ""
+        ? { input: priceIn === "" ? null : Number(priceIn), output: priceOut === "" ? null : Number(priceOut) }
+        : null,
+  });
+
+  async function run(action: "ai-settings-save" | "ai-test") {
+    setBusy(true);
+    setError("");
+    setMessage("");
+    setTest(null);
+    try {
+      const data = await request(action, body());
+      if (action === "ai-test") setTest(data as TestResult);
+      else {
+        apply(data as AiState);
+        setMessage("Choix enregistré : tous les élèves utilisent désormais cette IA.");
+      }
+    } catch (e) {
+      setError(String(e instanceof Error ? e.message : e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const currentLabel = state.providers.find((p) => p.id === state.current.provider)?.label;
+
+  return (
+    <section className="lexora-card" style={{ display: "grid", gap: 18 }}>
+      <div>
+        <h2 style={{ marginBottom: 6 }}>IA du site</h2>
+        <p className="lexora-muted" style={{ margin: 0 }}>
+          L'IA choisie ici répond à tous les élèves : explications, questions de relance et cours dédiés. Les élèves n'ont aucune clé à saisir ;
+          la consommation est facturée au compte de ce fournisseur et plafonnée par le budget mensuel.
+        </p>
+      </div>
+      <div className="lexora-admin-grid">
+        <label>
+          Fournisseur
+          <select
+            className="lexora-admin-input"
+            value={provider}
+            onChange={(e) => {
+              const next = state.providers.find((p) => p.id === e.target.value)!;
+              setProvider(next.id);
+              setModel(next.defaultModel);
+              setPriceIn("");
+              setPriceOut("");
+              setTest(null);
+            }}
+          >
+            {state.providers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+                {p.configured ? "" : " — clé manquante"}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Modèle
+          <input className="lexora-admin-input" list="ai-models" value={model} onChange={(e) => setModel(e.target.value)} maxLength={80} spellCheck={false} />
+          <datalist id="ai-models">
+            {info?.models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </datalist>
+        </label>
+        <label>
+          Prix entrée ($ / million de tokens)
+          <input className="lexora-admin-input" type="number" min={0} step="0.01" value={priceIn} onChange={(e) => setPriceIn(e.target.value)} placeholder="auto" />
+        </label>
+        <label>
+          Prix sortie ($ / million de tokens)
+          <input className="lexora-admin-input" type="number" min={0} step="0.01" value={priceOut} onChange={(e) => setPriceOut(e.target.value)} placeholder="auto" />
+        </label>
+      </div>
+      {info && !info.configured && (
+        <p className="lexora-notice" role="status" style={{ margin: 0 }}>
+          La clé API de {info.label} n'est pas définie sur le serveur : ajoutez la variable <code>{info.envKey}</code> (Vercel, Coolify ou fichier .env), puis redéployez.
+          Tant qu'elle manque, le coach IA est désactivé pour les élèves.
+        </p>
+      )}
+      <p className="lexora-subtle" style={{ margin: 0 }}>
+        Les prix servent au calcul du budget. DeepSeek utilise le tarif officiel ; pour les autres fournisseurs, vérifiez les tarifs publiés et corrigez les champs si besoin.
+        Réglage actuel : {currentLabel} · {state.current.model}
+        {state.current.source === "env" ? " (par défaut, aucun choix enregistré)" : state.current.updatedBy ? ` · choisi par ${state.current.updatedBy}` : ""}.
+      </p>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <button type="button" className="lexora-secondary" disabled={busy || !model.trim()} onClick={() => run("ai-test")}>
+          Tester cette IA
+        </button>
+        <button type="button" className="lexora-primary" disabled={busy || !model.trim() || !state.persistence} onClick={() => run("ai-settings-save")}>
+          Enregistrer pour tous les élèves
+        </button>
+      </div>
+      {!state.persistence && (
+        <p className="lexora-notice" role="status" style={{ margin: 0 }}>
+          Supabase (clé service_role) est requis pour enregistrer le choix.
+        </p>
+      )}
+      {test && (
+        <p role="status" className={test.ok ? "lexora-subtle" : "lexora-notice"} style={{ margin: 0 }}>
+          {test.ok ? `✓ ${test.message} Réponse « ${test.sample} » en ${test.latencyMs} ms (≈ $${(test.costUsd ?? 0).toFixed(6)}).` : `✗ ${test.message}`}
+        </p>
+      )}
+      {message && (
+        <p role="status" className="lexora-subtle" style={{ margin: 0, color: "#1B6B3A" }}>
+          {message}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="lexora-notice" style={{ margin: 0 }}>
+          {error}
+        </p>
+      )}
+    </section>
+  );
+}

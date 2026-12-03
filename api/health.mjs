@@ -1,4 +1,6 @@
-export default function handler(_req, res) {
+import { handleHealth } from "../server/explain.mjs";
+
+export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
-  res.status(200).json({ hasDeepSeekKey: Boolean(process.env.DEEPSEEK_API_KEY?.trim()) });
+  return handleHealth(req, res);
 }

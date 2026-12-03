@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
 import type { Question } from "@/lib/types";
-import { useSettings } from "@/lib/SettingsContext";
 import { aiHeaders } from "@/lib/aiClient";
 import { OFFLINE_AI_MESSAGE, useOnline } from "@/lib/online";
 
@@ -18,7 +17,6 @@ interface Turn {
  * trois échanges ; mêmes quotas et budget que l'explication.
  */
 export default function FollowUp({ question, selectedKey }: { question: Question; selectedKey: string }) {
-  const { apiKey } = useSettings();
   const online = useOnline();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
@@ -42,7 +40,7 @@ export default function FollowUp({ question, selectedKey }: { question: Question
     try {
       const res = await fetch("/api/coach", {
         method: "POST",
-        headers: await aiHeaders(apiKey),
+        headers: await aiHeaders(),
         body: JSON.stringify({ questionId: question.id, selectedKey, question: text, history: turns }),
         signal: controller.signal,
       });

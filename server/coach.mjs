@@ -1,11 +1,11 @@
 // Question de relance au coach, posée après une explication.
 //
-// Même cadre que /api/explain (origine, identité, débit, quota, budget, clé
-// personnelle) via handleAiEndpoint ; pas de cache (chaque question est unique).
+// Même cadre que /api/explain (origine, identité, débit, quota, budget, IA
+// choisie par l'administrateur) via handleAiEndpoint ; pas de cache (chaque question est unique).
 // L'historique est limité à la question en cours : au plus 3 échanges, fournis
 // par le client et traités comme de simples messages, jamais comme des consignes.
 
-import { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, computeCost } from "./deepseek-config.mjs";
+import { chat, PROVIDERS } from "./ai-provider.mjs";
 import { findQuestion, handleAiEndpoint, maskSecret } from "./explain.mjs";
 
 export const MAX_FOLLOW_UPS = 3;
@@ -69,64 +69,44 @@ function contextMessage(question, selectedKey) {
     .join("\n\n");
 }
 
-async function askCoach({ questionId, selectedKey, question: userQuestion, history }, { userApiKey, aiUser }) {
-  const apiKey =
-    (typeof userApiKey === "string" && userApiKey.trim()) || process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) throw new Error("Aucune clé API DeepSeek configurée.");
-
+async function askCoach({ questionId, selectedKey, question: userQuestion, history }, { aiUser, settings }) {
   const question = await findQuestion(questionId);
   if (!question) throw new Error("Question introuvable.");
 
-  const messages = [
-    { role: "system", content: SYSTEM_PROMPT },
-    { role: "user", content: contextMessage(question, selectedKey) },
-  ];
+  const messages = [{ role: "user", content: contextMessage(question, selectedKey) }];
   for (const turn of history) {
     messages.push({ role: "user", content: turn.q }, { role: "assistant", content: turn.a });
   }
   messages.push({ role: "user", content: userQuestion });
 
   const startedAt = Date.now();
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Number(process.env.DEEPSEEK_TIMEOUT_MS) || 22000);
+  let result;
   try {
-    const payload = {
-      model: DEEPSEEK_MODEL,
+    result = await chat(settings, {
+      system: SYSTEM_PROMPT,
       messages,
-      max_tokens: 400,
-      stream: false,
-    };
-    if (String(process.env.DEEPSEEK_THINKING_ENABLED).toLowerCase() !== "true") {
-      payload.thinking = { type: "disabled" };
-    }
-    if (aiUser?.id) payload.user_id = String(aiUser.id).slice(0, 512);
-
-    const res = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      body: JSON.stringify(payload),
-      signal: controller.signal,
+      maxTokens: 400,
+      userId: aiUser?.id,
+      mask: maskSecret,
     });
-    if (!res.ok) {
-      const raw = await res.text().catch(() => "");
-      const error = new Error(`DeepSeek a répondu ${res.status}${raw ? ` : ${maskSecret(raw)}` : ""}`);
-      error.statusCode = res.status;
-      throw error;
+  } catch (error) {
+    if (error?.statusCode && !error.code) {
+      throw Object.assign(new Error(`${PROVIDERS[settings.provider]?.label ?? "L'IA"} a répondu ${error.message}`), {
+        statusCode: error.statusCode,
+      });
     }
-    const data = await res.json();
-    const usage = computeCost(data?.usage);
-    const answer = String(data?.choices?.[0]?.message?.content ?? "").trim().slice(0, MAX_ANSWER_CHARS);
-    if (!answer) {
-      // Réponse vide : DeepSeek a tout de même facturé l'appel.
-      throw Object.assign(
-        new Error("Le coach n'a pas pu répondre cette fois. Réessayez dans un instant."),
-        { statusCode: 502, code: "unparsable", usage }
-      );
-    }
-    return { usage, response: { answer, latencyMs: Date.now() - startedAt } };
-  } finally {
-    clearTimeout(timeout);
+    throw error;
   }
+  const usage = result.usage;
+  const answer = String(result.content ?? "").trim().slice(0, MAX_ANSWER_CHARS);
+  if (!answer) {
+    // Réponse vide : le fournisseur a tout de même facturé l'appel.
+    throw Object.assign(
+      new Error("Le coach n'a pas pu répondre cette fois. Réessayez dans un instant."),
+      { statusCode: 502, code: "unparsable", usage }
+    );
+  }
+  return { usage, response: { answer, latencyMs: Date.now() - startedAt } };
 }
 
 const coachSpec = {

@@ -157,26 +157,25 @@ test("S1 : limite l'usage de la clé serveur par IP (429)", async () => {
   assert.ok(Number(blocked.getHeader("Retry-After")) >= 1);
 });
 
-test("S1 : une clé personnelle n'est pas soumise à la limite", async () => {
+test("S1 : un en-tête de clé personnelle est ignoré (l'IA est celle de l'administrateur)", async () => {
   process.env.EXPLAIN_RATE_LIMIT = "1";
   globalThis.fetch = okFetch();
-
-  for (let i = 0; i < 5; i += 1) {
+  const post = async (headers) => {
     const res = makeRes();
-    await handleExplain(
-      makeReq({
-        headers: { "x-deepseek-api-key": "sk-user-key-0000000000" },
-        body: body(),
-      }),
-      res
-    );
-    assert.equal(res.statusCode, 200, `requête ${i + 1}`);
-  }
+    await handleExplain(makeReq({ headers, body: body() }), res);
+    return res;
+  };
+
+  assert.equal((await post({ "x-deepseek-api-key": "sk-user-key-0000000000" })).statusCode, 200);
+  // Même avec une clé fournie, la limite de débit s'applique : plus de contournement.
+  assert.equal((await post({ "x-deepseek-api-key": "sk-user-key-0000000000" })).statusCode, 429);
 });
 
-test("S1 : ALLOW_SERVER_KEY_FALLBACK=false exige une clé client (401)", async () => {
-  process.env.ALLOW_SERVER_KEY_FALLBACK = "false";
+test("sans clé API côté serveur : 503 ai_unconfigured", async () => {
+  delete process.env.DEEPSEEK_API_KEY;
+  globalThis.fetch = okFetch();
   const res = makeRes();
   await handleExplain(makeReq({ body: body() }), res);
-  assert.equal(res.statusCode, 401);
+  assert.equal(res.statusCode, 503);
+  assert.equal(parseBody(res).code, "ai_unconfigured");
 });

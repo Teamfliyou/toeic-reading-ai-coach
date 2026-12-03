@@ -3,14 +3,9 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { checkRateLimit, clientIp } from "./rate-limit.mjs";
-import {
-  DEEPSEEK_BASE_URL,
-  DEEPSEEK_MODEL,
-  PROMPT_VERSION,
-  computeCost,
-  addUsage,
-  estimateCostUsd,
-} from "./deepseek-config.mjs";
+import { PROMPT_VERSION, addUsage, estimateCostUsd } from "./deepseek-config.mjs";
+import { chat, cacheModelId, providerConfigured, PROVIDERS } from "./ai-provider.mjs";
+import { getAiSettings } from "./ai-settings.mjs";
 import { parseExplanation } from "./explanation-schema.mjs";
 import { storeConfigured, getCachedExplanation, saveExplanation, touchExplanation } from "./store.mjs";
 import { quotaConfigured, reserve, finalize, release, currentMonth, budgetLimits } from "./quota.mjs";
@@ -155,13 +150,13 @@ export async function findQuestion(questionId) {
   };
 }
 
-export async function explainMistake(questionId, selectedKey, userApiKey, options = {}) {
-  const apiKey =
-    (userApiKey && typeof userApiKey === "string" && userApiKey.trim()) ||
-    process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) {
-    throw new Error(
-      "Aucune clé API DeepSeek. Ajoutez votre clé dans les Paramètres ou définissez DEEPSEEK_API_KEY dans .env."
+export async function explainMistake(questionId, selectedKey, options = {}) {
+  // L'IA est celle choisie par l'administrateur : jamais de clé fournie par l'élève.
+  const settings = options.settings ?? (await getAiSettings());
+  if (!providerConfigured(settings.provider)) {
+    throw Object.assign(
+      new Error("Le coach IA n'est pas encore activé : l'administrateur doit configurer le fournisseur d'IA."),
+      { statusCode: 503, code: "ai_unconfigured" }
     );
   }
 
@@ -171,10 +166,6 @@ export async function explainMistake(questionId, selectedKey, userApiKey, option
   }
 
   const startedAt = Date.now();
-  // Le mode « thinking » est désactivé par défaut : il facture des tokens de
-  // raisonnement sans bénéfice pour une explication courte. Mettre
-  // DEEPSEEK_THINKING_ENABLED=true pour le réactiver.
-  const thinkingEnabled = envFlag("DEEPSEEK_THINKING_ENABLED", false);
   const userPrompt = buildUserPrompt(question, selectedKey);
   const RETRY_NOTE =
     'Ta réponse précédente était invalide ou tronquée. Réponds de nouveau par un objet JSON COMPLET et COMPACT : "diagnostic", "resolution" et "tip" (30 mots maximum chacun) et "lesson": null.';
@@ -188,56 +179,31 @@ export async function explainMistake(questionId, selectedKey, userApiKey, option
 
   try {
     for (let attempt = 1; attempt <= 2; attempt += 1) {
-      const controller = new AbortController();
-      const timeout = setTimeout(
-        () => controller.abort(),
-        Number(process.env.DEEPSEEK_TIMEOUT_MS) || 22000
-      );
-      const messages = [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
-      ];
+      const messages = [{ role: "user", content: userPrompt }];
       if (attempt === 2) messages.push({ role: "user", content: RETRY_NOTE });
-      const payload = {
-        model: DEEPSEEK_MODEL,
-        messages,
-        response_format: { type: "json_object" },
-        max_tokens: Number(process.env.DEEPSEEK_MAX_TOKENS) || 1024,
-        stream: false,
-      };
-      if (!thinkingEnabled) payload.thinking = { type: "disabled" };
-      // `user_id` aide DeepSeek à isoler l'ordonnancement et le cache par défaut.
-      if (options.userId) payload.user_id = String(options.userId).slice(0, 512);
 
-      let data;
+      let result;
       try {
-        const res = await fetch(`${DEEPSEEK_BASE_URL}/chat/completions`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify(payload),
-          signal: controller.signal,
+        result = await chat(settings, {
+          system: SYSTEM_PROMPT,
+          messages,
+          json: true,
+          maxTokens: Number(process.env.DEEPSEEK_MAX_TOKENS) || 1024,
+          userId: options.userId,
+          mask: maskSecret,
         });
-
-        if (!res.ok) {
-          const raw = await res.text().catch(() => "");
-          const safe = maskSecret(raw);
+      } catch (error) {
+        if (error && error.statusCode && !error.usage) {
           // Conservé pour que l'appelant distingue budget (402), saturation (429)
           // et clé refusée (401).
-          throw fail(`DeepSeek a répondu ${res.status}${safe ? ` : ${safe}` : ""}`, {
-            statusCode: res.status,
-          });
+          const label = PROVIDERS[settings.provider]?.label ?? "L'IA";
+          throw fail(`${label} a répondu ${error.message}`, { statusCode: error.statusCode, code: error.code });
         }
-        data = await res.json();
-      } finally {
-        clearTimeout(timeout);
+        throw error;
       }
 
-      usage = addUsage(usage, computeCost(data?.usage));
-      const content = data?.choices?.[0]?.message?.content ?? "";
-      const parsed = parseExplanation(content);
+      usage = addUsage(usage, result.usage);
+      const parsed = parseExplanation(result.content);
       if (parsed.ok) {
         return {
           explanation: parsed.explanation,
@@ -313,7 +279,7 @@ function sendJson(res, status, data) {
  * du coût. `spec` fournit la partie propre à chaque endpoint :
  *   parse(body)            -> { ok, input } | { ok: false, error }
  *   cached?(input)         -> réponse déjà disponible (sans quota) ou null
- *   execute(input, ctx)    -> { response, usage } (ctx : { userApiKey, aiUser })
+ *   execute(input, ctx)    -> { response, usage } (ctx : { aiUser, settings }) ; scope? et dailyLimit? isolent un quota
  *   estimateUsd?()         -> réservation a priori
  */
 export async function handleAiEndpoint(req, res, spec) {
@@ -325,12 +291,7 @@ export async function handleAiEndpoint(req, res, spec) {
     return sendJson(res, 403, { error: "Origine non autorisée." });
   }
 
-  const rawHeader = req.headers?.["x-deepseek-api-key"];
-  const userApiKey = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
-  const hasUserKey =
-    typeof userApiKey === "string" && userApiKey.trim().length > 0;
-
-  // Identité Supabase (facultative) : sert au quota par utilisateur.
+  // Identité Supabase : la connexion est obligatoire dès que l'authentification est configurée.
   let aiUser = null;
   if (authConfigured()) {
     aiUser = await currentAiUser(req).catch(() => null);
@@ -340,20 +301,12 @@ export async function handleAiEndpoint(req, res, spec) {
   let eventId = null;
 
   try {
-    if (!hasUserKey) {
-      const requireAuth = envFlag("AI_FREE_REQUIRES_AUTH", false);
-      const fallbackAllowed = envFlag("ALLOW_SERVER_KEY_FALLBACK", true);
-
+    {
+      const requireAuth = envFlag("AI_FREE_REQUIRES_AUTH", authConfigured());
       if (requireAuth && !aiUser) {
         return sendJson(res, 401, {
-          error: "Connexion requise pour l'explication gratuite.",
+          error: "Connexion requise pour utiliser le coach IA.",
           code: "auth_required",
-        });
-      }
-      if (!requireAuth && !fallbackAllowed) {
-        return sendJson(res, 401, {
-          error: "Clé API DeepSeek requise. Ajoutez votre clé dans les Paramètres.",
-          code: "key_required",
         });
       }
 
@@ -367,7 +320,7 @@ export async function handleAiEndpoint(req, res, spec) {
         ? Number(process.env.AI_PER_MINUTE_WINDOW_MS) || 60000
         : Number(process.env.EXPLAIN_RATE_WINDOW_MS) || 600000;
       const rate = checkRateLimit(
-        byUser ? `user:${aiUser.id}` : `explain:${clientIp(req)}`,
+        byUser ? `user:${aiUser.id}${spec.scope ? `:${spec.scope}` : ""}` : `explain:${clientIp(req)}`,
         { limit, windowMs }
       );
       if (!rate.ok) {
@@ -401,20 +354,31 @@ export async function handleAiEndpoint(req, res, spec) {
     if (!parsed.ok) return sendJson(res, 400, { error: parsed.error });
     const input = parsed.input;
 
-    // Réponse déjà disponible (cache partagé) : ni quota ni appel DeepSeek.
+    const settings = await getAiSettings();
+
+    // Réponse déjà disponible (cache partagé) : ni quota ni appel à l'IA.
     if (spec.cached) {
-      const hit = await spec.cached(input);
+      const hit = await spec.cached(input, settings);
       if (hit) return sendJson(res, 200, hit);
     }
 
-    // Réservation atomique du quota et du budget (clé serveur uniquement).
-    if (!hasUserKey && quotaConfigured()) {
+    if (!providerConfigured(settings.provider)) {
+      return sendJson(res, 503, {
+        error: "Le coach IA n'est pas encore activé par l'administrateur ; les exercices restent accessibles.",
+        code: "ai_unconfigured",
+      });
+    }
+
+    // Réservation atomique du quota et du budget.
+    if (quotaConfigured()) {
       const { limitUsd, suspendUsd } = budgetLimits();
       let reservation;
       try {
         reservation = await reserve({
-          actor: aiUser ? `user:${aiUser.id}` : `ip:${clientIp(req)}`,
-          dailyLimit: aiUser
+          actor: (aiUser ? `user:${aiUser.id}` : `ip:${clientIp(req)}`) + (spec.scope ? `:${spec.scope}` : ""),
+          dailyLimit: spec.dailyLimit
+            ? spec.dailyLimit()
+            : aiUser
             ? Number(process.env.AI_DAILY_LIMIT) || 10
             : Number(process.env.AI_ANON_DAILY_LIMIT) || 5,
           perMinute: aiUser
@@ -455,7 +419,7 @@ export async function handleAiEndpoint(req, res, spec) {
       eventId = reservation.eventId;
     }
 
-    const result = await spec.execute(input, { userApiKey, aiUser });
+    const result = await spec.execute(input, { aiUser, settings });
 
     // Réconciliation du budget : la réservation devient le coût réel.
     if (eventId) {
@@ -478,11 +442,19 @@ export async function handleAiEndpoint(req, res, spec) {
     if (error && error.code === "unparsable") {
       return sendJson(res, 502, { error: error.message, code: "unparsable" });
     }
-    // 401 : clé DeepSeek personnelle refusée.
-    if (error && error.statusCode === 401) {
-      return sendJson(res, 401, {
-        error: "Clé API DeepSeek refusée. Vérifiez-la dans les Paramètres.",
-        code: "key_invalid",
+    // 422 : rien d'exploitable à analyser (erreurs retirées de la banque).
+    if (error && error.code === "no_mistakes") {
+      return sendJson(res, 422, { error: error.message, code: "no_mistakes" });
+    }
+    // 503 : fournisseur choisi sans clé côté serveur.
+    if (error && error.code === "ai_unconfigured") {
+      return sendJson(res, 503, { error: error.message, code: "ai_unconfigured" });
+    }
+    // 401/403 : clé du fournisseur refusée (problème de configuration, pas de l'élève).
+    if (error && (error.statusCode === 401 || error.statusCode === 403)) {
+      return sendJson(res, 503, {
+        error: "Le coach IA est momentanément indisponible (configuration à vérifier par l'administrateur).",
+        code: "ai_key_invalid",
       });
     }
 
@@ -517,22 +489,23 @@ const explainSpec = {
   },
 
   // Cache partagé : une explication identique déjà générée est resservie.
-  async cached({ questionId, selectedKey }) {
+  async cached({ questionId, selectedKey }, settings) {
     if (!storeConfigured()) return null;
     const cached = await getCachedExplanation({
       questionId,
       selectedKey,
       promptVersion: PROMPT_VERSION,
-      model: DEEPSEEK_MODEL,
+      model: cacheModelId(settings),
     }).catch(() => null);
     if (!cached) return null;
     touchExplanation(cached.id).catch(() => {});
     return { explanation: cached.payload, lesson: cached.lesson ?? null, latencyMs: 0, cached: true };
   },
 
-  async execute({ questionId, selectedKey }, { userApiKey, aiUser }) {
-    const result = await explainMistake(questionId, selectedKey, userApiKey, {
+  async execute({ questionId, selectedKey }, { aiUser, settings }) {
+    const result = await explainMistake(questionId, selectedKey, {
       userId: aiUser?.id,
+      settings,
     });
     // Enregistrement de la réponse IA : historique + cache partagé.
     if (storeConfigured()) {
@@ -540,7 +513,7 @@ const explainSpec = {
         questionId,
         selectedKey,
         promptVersion: PROMPT_VERSION,
-        model: DEEPSEEK_MODEL,
+        model: cacheModelId(settings),
         payload: result.explanation,
         lesson: result.lesson,
         userId: aiUser?.id ?? null,
@@ -560,8 +533,13 @@ const explainSpec = {
 
 export const handleExplain = (req, res) => handleAiEndpoint(req, res, explainSpec);
 
-export function handleHealth(req, res) {
+export async function handleHealth(req, res) {
+  const settings = await getAiSettings().catch(() => null);
+  const ready = Boolean(settings && providerConfigured(settings.provider));
   sendJson(res, 200, {
+    aiReady: ready,
+    aiProvider: ready ? PROVIDERS[settings.provider].label : null,
+    // Conservé pour les anciens clients.
     hasDeepSeekKey: Boolean(process.env.DEEPSEEK_API_KEY),
   });
 }

@@ -10,6 +10,8 @@ import { registerAttempt, clearAttempt } from "./login-limiter.mjs";
 import { looksFrench, isEnglishContent } from "./bank/language.mjs";
 import { bankConfigured } from "./bank/db.mjs";
 import { handleBankAction, isBankAction } from "./bank/api.mjs";
+import { describeAi, saveAiSettings, getAiSettings, normalizeSettings } from "./ai-settings.mjs";
+import { chat, providerConfigured } from "./ai-provider.mjs";
 // Modèle partagé avec /api/explain (source unique : server/deepseek-config.mjs).
 export const MODEL = DEEPSEEK_MODEL;
 const CATEGORIES=JSON.parse(readFileSync(new URL("../data/categories.json",import.meta.url),"utf8"));
@@ -150,6 +152,29 @@ export async function handleAdmin(req,res) {
   const user=await currentUser(req);
   if(!user)return json(res,401,{error:"Connexion requise"});
   if(isBankAction(action))return handleBankAction(action,{req,res,user,json,readBody});
+  if(action==="ai-settings"||action==="ai-settings-save"||action==="ai-test"){
+   if(user.role!=="admin")return json(res,403,{error:"Réservé aux administrateurs"});
+   try{
+    if(action==="ai-settings")return json(res,200,await describeAi());
+    const body=await readBody(req);
+    if(action==="ai-settings-save"){
+     const saved=await saveAiSettings(body,user.username);
+     await recordAudit({actor:user,action:"ai.settings",target:saved.provider,details:{provider:saved.provider,model:saved.model},req});
+     return json(res,200,await describeAi());
+    }
+    // ai-test : essaie le réglage proposé (ou courant) avec une très courte requête.
+    const settings=body&&body.provider?normalizeSettings(body):await getAiSettings({fresh:true});
+    if(!providerConfigured(settings.provider))return json(res,200,{ok:false,message:"Aucune clé API n'est définie sur le serveur pour ce fournisseur."});
+    const started=Date.now();
+    try{
+     const r=await chat(settings,{messages:[{role:"user",content:"Reply with the single word: ready"}],maxTokens:16,timeoutMs:15000});
+     return json(res,200,{ok:true,message:"L'IA répond correctement.",latencyMs:Date.now()-started,sample:String(r.content).trim().slice(0,60),costUsd:r.usage.estimatedUsd});
+    }catch(e){
+     const code=e&&e.statusCode;
+     return json(res,200,{ok:false,message:code===401||code===403?"Le fournisseur refuse la clé API configurée sur le serveur.":code===404?"Modèle introuvable chez ce fournisseur.":code===429?"Fournisseur saturé ou crédit épuisé (429).":"L'IA n'a pas répondu ("+(code||"réseau")+")."});
+    }
+   }catch(e){return json(res,400,{error:e instanceof Error?e.message:"Réglage invalide"});}
+  }
   if(action==="users"){
    if(user.role!=="admin")return json(res,403,{error:"Réservé aux administrateurs"});
    return json(res,200,{users:await listUsers()});

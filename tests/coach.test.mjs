@@ -16,7 +16,7 @@ beforeEach(() => {
   resetAuthCache();
   clearSupabaseEnv();
   process.env.DEEPSEEK_API_KEY = "sk-server-key-000000000000";
-  delete process.env.AI_FREE_REQUIRES_AUTH;
+  process.env.AI_FREE_REQUIRES_AUTH = "false"; // mode sans connexion : testé séparément
 });
 afterEach(() => {
   globalThis.fetch = originalFetch;
@@ -120,12 +120,12 @@ test("réponse vide : 502 lisible, coût réel conservé (pas de libération)", 
   assert.ok(!router.calls.some((c) => c.url.includes("ai_release_explain")));
 });
 
-test("clé personnelle refusée : 401 ; origine étrangère : 403 ; méthode GET : 405", async () => {
+test("clé du serveur refusée par le fournisseur : 503 ; origine étrangère : 403 ; méthode GET : 405", async () => {
   globalThis.fetch = makeRouter([{ match: "api.deepseek.com", handler: () => textResponse("{}", 401) }]);
   const res = makeRes();
-  await handleCoach(post(base, { "x-deepseek-api-key": "sk-mauvaise-cle-0000" }), res);
-  assert.equal(res.statusCode, 401);
-  assert.equal(parseBody(res).code, "key_invalid");
+  await handleCoach(post(base), res);
+  assert.equal(res.statusCode, 503);
+  assert.equal(parseBody(res).code, "ai_key_invalid");
 
   const foreign = makeRes();
   await handleCoach(post(base, { origin: "https://evil.example", host: "app.example" }), foreign);

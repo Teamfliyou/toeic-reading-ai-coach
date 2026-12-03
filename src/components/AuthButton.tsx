@@ -1,21 +1,15 @@
 import { useAuth } from "@/lib/AuthContext";
+import { useSettings } from "@/lib/SettingsContext";
 
-/**
- * Bouton de compte affiché dans les en-têtes. Il masque toute la fonctionnalité
- * si Supabase Auth n'est pas configuré : l'application reste inchangée.
- */
+/** Bouton de compte des en-têtes : ouvre « Mon compte » (déconnexion comprise). */
 export default function AuthButton() {
-  const { enabled, user, open } = useAuth();
-  if (!enabled) return null;
+  const { enabled, user } = useAuth();
+  const { open } = useSettings();
+  if (!enabled || !user) return null;
 
   return (
-    <button
-      type="button"
-      onClick={open}
-      className="settings-trigger"
-      title={user?.email ?? "Se connecter"}
-    >
-      {user ? user.email ?? "Mon compte" : "Se connecter"}
+    <button type="button" onClick={open} className="settings-trigger" title={user.email ?? "Mon compte"}>
+      {user.email ?? "Mon compte"}
     </button>
   );
 }
