@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { checkRateLimit, clientIp } from "./rate-limit.mjs";
 import { PROMPT_VERSION, addUsage, estimateCostUsd } from "./deepseek-config.mjs";
-import { chat, cacheModelId, providerConfigured, PROVIDERS } from "./ai-provider.mjs";
+import { chat, cacheModelId, providerConfigured, effectiveLimits, PROVIDERS } from "./ai-provider.mjs";
 import { getAiSettings } from "./ai-settings.mjs";
 import { parseExplanation } from "./explanation-schema.mjs";
 import { storeConfigured, getCachedExplanation, saveExplanation, touchExplanation } from "./store.mjs";
@@ -314,7 +314,7 @@ export async function handleAiEndpoint(req, res, spec) {
       // utilisateur est aussi appliquée de façon atomique en base (réservation).
       const byUser = Boolean(aiUser);
       const limit = byUser
-        ? Number(process.env.AI_PER_MINUTE) || 3
+        ? effectiveLimits(await getAiSettings()).perMinute
         : Number(process.env.EXPLAIN_RATE_LIMIT) || 60;
       const windowMs = byUser
         ? Number(process.env.AI_PER_MINUTE_WINDOW_MS) || 60000
@@ -377,12 +377,12 @@ export async function handleAiEndpoint(req, res, spec) {
         reservation = await reserve({
           actor: (aiUser ? `user:${aiUser.id}` : `ip:${clientIp(req)}`) + (spec.scope ? `:${spec.scope}` : ""),
           dailyLimit: spec.dailyLimit
-            ? spec.dailyLimit()
+            ? spec.dailyLimit(settings)
             : aiUser
-            ? Number(process.env.AI_DAILY_LIMIT) || 10
+            ? effectiveLimits(settings).daily
             : Number(process.env.AI_ANON_DAILY_LIMIT) || 5,
           perMinute: aiUser
-            ? Number(process.env.AI_PER_MINUTE) || 3
+            ? effectiveLimits(settings).perMinute
             : Number(process.env.AI_ANON_PER_MINUTE) || 2,
           windowSeconds: 60,
           estimatedUsd: spec.estimateUsd ? spec.estimateUsd() : estimateCostUsd(),

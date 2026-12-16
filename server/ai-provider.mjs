@@ -81,6 +81,36 @@ export function priceFor(providerId, model, override) {
   };
 }
 
+/**
+ * Limites PAR ÉLÈVE déduites automatiquement du prix du modèle choisi : plus le modèle est cher
+ * (ou plus son débit gratuit est précieux), plus on est strict, pour que la classe ne « crame »
+ * pas le budget. L'administrateur peut les remplacer (voir ai-settings.mjs).
+ *   daily     : demandes IA (explications + relances) par élève et par jour
+ *   perMinute : demandes par minute et par élève
+ *   course    : mini-cours générés par élève et par jour
+ */
+export function autoLimits(price) {
+  const out = Number(price?.output) || 0;
+  const inp = Number(price?.input) || 0;
+  if (out === 0 && inp === 0) return { daily: 8, perMinute: 2, course: 2, tier: "gratuit" };
+  if (out <= 1) return { daily: 20, perMinute: 3, course: 4, tier: "économique" };
+  if (out <= 5) return { daily: 12, perMinute: 3, course: 3, tier: "intermédiaire" };
+  return { daily: 6, perMinute: 2, course: 2, tier: "cher" };
+}
+
+/** Limites effectives : choix de l'administrateur, sinon variables d'environnement, sinon automatiques. */
+export function effectiveLimits(settings) {
+  const auto = autoLimits(priceFor(settings.provider, settings.model, settings.price));
+  const env = (name) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : null);
+  const custom = settings.limits ?? {};
+  return {
+    daily: custom.daily ?? env("AI_DAILY_LIMIT") ?? auto.daily,
+    perMinute: custom.perMinute ?? env("AI_PER_MINUTE") ?? auto.perMinute,
+    course: custom.course ?? env("AI_COURSE_DAILY_LIMIT") ?? auto.course,
+    tier: auto.tier,
+  };
+}
+
 /** Coût d'un appel à partir des compteurs de tokens normalisés. */
 export function costFromTokens({ inputTokens, outputTokens, cacheHitTokens }, price) {
   const hit = Math.min(inputTokens, cacheHitTokens);

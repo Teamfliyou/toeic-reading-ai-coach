@@ -8,7 +8,7 @@
 // lit que les siens). Mêmes protections que /api/explain via handleAiEndpoint.
 
 import { readFileSync } from "node:fs";
-import { chat, PROVIDERS, cacheModelId } from "./ai-provider.mjs";
+import { chat, PROVIDERS, cacheModelId, effectiveLimits } from "./ai-provider.mjs";
 import { findQuestion, handleAiEndpoint, maskSecret } from "./explain.mjs";
 import { rest, storeConfigured } from "./store.mjs";
 import { parseCourse } from "./course-schema.mjs";
@@ -131,7 +131,7 @@ async function buildCourse({ category, mistakes }, { aiUser, settings }) {
 const courseSpec = {
   parse: (body) => parseCourseRequest(body),
   scope: "course",
-  dailyLimit: () => Number(process.env.AI_COURSE_DAILY_LIMIT) || 4,
+  dailyLimit: (settings) => effectiveLimits(settings).course,
   estimateUsd: () => Number(process.env.AI_ESTIMATED_COURSE_USD) || 0.012,
 
   async execute(input, { aiUser, settings }) {

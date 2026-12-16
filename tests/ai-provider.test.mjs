@@ -216,3 +216,14 @@ test("OpenRouter : modèle libre, gratuit à 0 $, en-têtes, sans response_forma
   assert.equal(r.usage.estimatedUsd, 0);
   assert.equal(r.usage.provider, "openrouter");
 });
+
+test("limites par élève : automatiques selon le prix du modèle, remplaçables par l'administrateur", async () => {
+  const { autoLimits, effectiveLimits } = await import("../server/ai-provider.mjs");
+  delete process.env.AI_DAILY_LIMIT; delete process.env.AI_PER_MINUTE; delete process.env.AI_COURSE_DAILY_LIMIT;
+  assert.equal(autoLimits({ input: 0, output: 0 }).daily, 8);
+  assert.ok(autoLimits({ input: 3, output: 15 }).daily < autoLimits({ input: 0.15, output: 0.6 }).daily);
+  assert.equal(effectiveLimits({ provider: "openrouter", model: "x/y:free" }).daily, 8);
+  assert.equal(effectiveLimits({ provider: "openrouter", model: "x/y:free", limits: { daily: 30, perMinute: null, course: null } }).daily, 30);
+  assert.equal(normalizeSettings({ provider: "openai", model: "gpt-5", limits: { daily: "5" } }).limits.daily, 5);
+  assert.throws(() => normalizeSettings({ provider: "openai", model: "gpt-5", limits: { daily: 0 } }), /entier/);
+});

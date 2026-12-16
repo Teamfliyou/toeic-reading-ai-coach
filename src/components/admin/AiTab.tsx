@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 
+type Limits = { daily: number | null; perMinute: number | null; course: number | null };
 type Price = { input: number; cacheHit?: number; output: number };
 interface ProviderInfo {
   id: string;
@@ -10,7 +11,10 @@ interface ProviderInfo {
   models: { id: string; label: string; price: Price }[];
 }
 interface AiState {
-  current: { provider: string; model: string; source: string; price: Price; updatedBy?: string | null; updatedAt?: string };
+  current: {
+    provider: string; model: string; source: string; price: Price; updatedBy?: string | null; updatedAt?: string;
+    limits: Limits; effectiveLimits: Limits & { tier: string }; autoLimits: Limits & { tier: string };
+  };
   providers: ProviderInfo[];
   persistence: boolean;
 }
@@ -29,6 +33,9 @@ export default function AiTab({ request }: { request: (action: string, body: unk
   const [model, setModel] = useState("");
   const [priceIn, setPriceIn] = useState("");
   const [priceOut, setPriceOut] = useState("");
+  const [limDaily, setLimDaily] = useState("");
+  const [limMinute, setLimMinute] = useState("");
+  const [limCourse, setLimCourse] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -40,6 +47,9 @@ export default function AiTab({ request }: { request: (action: string, body: unk
     setModel(data.current.model);
     const catalog = data.providers.find((p) => p.id === data.current.provider)?.models.find((m) => m.id === data.current.model)?.price;
     const custom = !catalog || catalog.input !== data.current.price.input || catalog.output !== data.current.price.output;
+    setLimDaily(data.current.limits.daily ? String(data.current.limits.daily) : "");
+    setLimMinute(data.current.limits.perMinute ? String(data.current.limits.perMinute) : "");
+    setLimCourse(data.current.limits.course ? String(data.current.limits.course) : "");
     setPriceIn(custom ? String(data.current.price.input) : "");
     setPriceOut(custom ? String(data.current.price.output) : "");
   }, []);
@@ -59,6 +69,11 @@ export default function AiTab({ request }: { request: (action: string, body: unk
       priceIn !== "" || priceOut !== ""
         ? { input: priceIn === "" ? null : Number(priceIn), output: priceOut === "" ? null : Number(priceOut) }
         : null,
+    limits: {
+      daily: limDaily === "" ? null : Number(limDaily),
+      perMinute: limMinute === "" ? null : Number(limMinute),
+      course: limCourse === "" ? null : Number(limCourse),
+    },
   });
 
   async function run(action: "ai-settings-save" | "ai-test") {
@@ -133,6 +148,28 @@ export default function AiTab({ request }: { request: (action: string, body: unk
           Prix sortie ($ / million de tokens)
           <input className="lexora-admin-input" type="number" min={0} step="0.01" value={priceOut} onChange={(e) => setPriceOut(e.target.value)} placeholder="auto" />
         </label>
+      </div>
+      <div>
+        <h3 style={{ margin: "0 0 4px" }}>Limites par élève</h3>
+        <p className="lexora-subtle" style={{ margin: "0 0 10px" }}>
+          Calculées automatiquement selon le prix du modèle (palier « {state.current.autoLimits.tier} » : {state.current.autoLimits.daily} demandes/jour,{" "}
+          {state.current.autoLimits.perMinute}/min, {state.current.autoLimits.course} mini-cours/jour). Laissez vide pour garder l'automatique, ou saisissez vos valeurs.
+          Au-delà, l'élève voit « quota atteint » et peut continuer les exercices sans IA.
+        </p>
+        <div className="lexora-admin-grid">
+          <label>
+            Demandes IA par jour
+            <input className="lexora-admin-input" type="number" min={1} max={500} value={limDaily} onChange={(e) => setLimDaily(e.target.value)} placeholder={`auto (${state.current.autoLimits.daily})`} />
+          </label>
+          <label>
+            Demandes par minute
+            <input className="lexora-admin-input" type="number" min={1} max={500} value={limMinute} onChange={(e) => setLimMinute(e.target.value)} placeholder={`auto (${state.current.autoLimits.perMinute})`} />
+          </label>
+          <label>
+            Mini-cours par jour
+            <input className="lexora-admin-input" type="number" min={1} max={500} value={limCourse} onChange={(e) => setLimCourse(e.target.value)} placeholder={`auto (${state.current.autoLimits.course})`} />
+          </label>
+        </div>
       </div>
       {info && !info.configured && (
         <p className="lexora-notice" role="status" style={{ margin: 0 }}>

@@ -6,7 +6,7 @@
 // comme avant cette mise à jour.
 
 import { rest, storeConfigured } from "./store.mjs";
-import { DEFAULT_PROVIDER, PROVIDERS, providerConfigured, priceFor } from "./ai-provider.mjs";
+import { DEFAULT_PROVIDER, PROVIDERS, providerConfigured, priceFor, autoLimits, effectiveLimits } from "./ai-provider.mjs";
 
 const TTL_MS = 20_000;
 let cached = null; // { at, settings }
@@ -35,7 +35,20 @@ export function normalizeSettings(input) {
     return n;
   };
   const price = { input: number(input?.price?.input), output: number(input?.price?.output) };
-  return { provider, model, price: price.input === null && price.output === null ? null : price };
+  const count = (value, label) => {
+    if (value === undefined || value === null || value === "") return null;
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 500) throw new Error(`${label} : nombre entier de 1 à 500.`);
+    return n;
+  };
+  const limits = {
+    daily: count(input?.limits?.daily, "Demandes par élève et par jour"),
+    perMinute: count(input?.limits?.perMinute, "Demandes par minute"),
+    course: count(input?.limits?.course, "Mini-cours par jour"),
+  };
+  const hasLimits = Object.values(limits).some((v) => v !== null);
+  const normalized = { provider, model, price: price.input === null && price.output === null ? null : price };
+  return hasLimits ? { ...normalized, limits } : normalized;
 }
 
 /** Réglage courant : base de données, sinon environnement. Ne lève jamais. */
@@ -75,7 +88,13 @@ export async function saveAiSettings(input, actorName) {
 export async function describeAi() {
   const settings = await getAiSettings({ fresh: true });
   return {
-    current: { ...settings, price: priceFor(settings.provider, settings.model, settings.price) },
+    current: {
+      ...settings,
+      price: priceFor(settings.provider, settings.model, settings.price),
+      limits: settings.limits ?? { daily: null, perMinute: null, course: null },
+      effectiveLimits: effectiveLimits(settings),
+      autoLimits: autoLimits(priceFor(settings.provider, settings.model, settings.price)),
+    },
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({
       id,
       label: p.label,
