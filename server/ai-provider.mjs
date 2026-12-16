@@ -32,6 +32,19 @@ export const PROVIDERS = {
       { id: "gpt-5", label: "GPT-5", price: { input: 1.25, cacheHit: 0.125, output: 10 } },
     ],
   },
+  // OpenRouter : une seule clé donne accès à des centaines de modèles (dont des modèles gratuits,
+  // dont l'identifiant se termine par « :free »). L'administrateur peut saisir N'IMPORTE quel
+  // identifiant du catalogue (https://openrouter.ai/models), par exemple « vendeur/modele:free ».
+  openrouter: {
+    label: "OpenRouter (modèles gratuits ou payants)",
+    kind: "openai",
+    baseUrl: "https://openrouter.ai/api/v1",
+    envKey: "OPENROUTER_API_KEY",
+    defaultModel: "openrouter/free",
+    models: [
+      { id: "openrouter/free", label: "Routeur gratuit (choisit un modèle gratuit disponible)", price: { input: 0, cacheHit: 0, output: 0 } },
+    ],
+  },
   anthropic: {
     label: "Anthropic (Claude)",
     kind: "anthropic",
@@ -56,7 +69,10 @@ export function providerConfigured(id, env = process.env) {
 /** Prix applicable : surcharge de l'administrateur, sinon catalogue, sinon valeur prudente. */
 export function priceFor(providerId, model, override) {
   const catalog = PROVIDERS[providerId]?.models.find((m) => m.id === model)?.price;
-  const base = catalog ?? { input: 3, cacheHit: 0.3, output: 15 };
+  // OpenRouter : tout modèle « :free » (ou le routeur gratuit) coûte 0 ; un autre modèle inconnu
+  // garde le tarif prudent ci-dessous tant que l'administrateur n'a pas saisi son vrai prix.
+  const free = providerId === "openrouter" && (model === "openrouter/free" || String(model).endsWith(":free"));
+  const base = catalog ?? (free ? { input: 0, cacheHit: 0, output: 0 } : { input: 3, cacheHit: 0.3, output: 15 });
   const pick = (value, fallback) => (Number.isFinite(Number(value)) && Number(value) >= 0 && value !== null && value !== "" ? Number(value) : fallback);
   return {
     input: pick(override?.input, base.input),
@@ -141,21 +157,30 @@ export async function chat(settings, { system, messages, json = false, maxTokens
     else body.max_tokens = maxTokens;
     // GPT-5 n'accepte que la température par défaut.
     if (temperature !== undefined && settings.provider !== "openai") body.temperature = temperature;
-    if (json) body.response_format = { type: "json_object" };
+    // Beaucoup de modèles OpenRouter (surtout gratuits) refusent `response_format` : on s'appuie
+    // alors sur le prompt (JSON demandé) et sur le nettoyage/relance déjà faits par l'appelant.
+    if (json && settings.provider !== "openrouter") body.response_format = { type: "json_object" };
     if (settings.provider === "deepseek" && String(process.env.DEEPSEEK_THINKING_ENABLED).toLowerCase() !== "true") {
       body.thinking = { type: "disabled" };
     }
-    if (userId) body.user_id = String(userId).slice(0, 512);
+    if (userId) body[settings.provider === "openrouter" ? "user" : "user_id"] = String(userId).slice(0, 512);
 
     const res = await fetch(`${provider.baseUrl}/chat/completions`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+        ...(settings.provider === "openrouter"
+          ? { "HTTP-Referer": process.env.OPENROUTER_REFERER || "https://github.com/Teamfliyou/toeic-reading-ai-coach", "X-Title": "Lernoviq TOEIC" }
+          : {}),
+      },
       body: JSON.stringify(body),
       signal: controller.signal,
     });
     if (!res.ok) throw httpError(res.status, mask(await res.text().catch(() => "")));
     const data = await res.json();
-    const content = String(data?.choices?.[0]?.message?.content ?? "");
+    // Certains modèles « raisonneurs » laissent leur réflexion entre <think>…</think> : on la retire.
+    const content = String(data?.choices?.[0]?.message?.content ?? "").replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
     const truncated = data?.choices?.[0]?.finish_reason === "length";
     if (settings.provider === "deepseek" && price.input === 0.15 && price.output === 0.6) {
       // Tarif officiel : on garde le calcul historique (heures de pointe comprises).

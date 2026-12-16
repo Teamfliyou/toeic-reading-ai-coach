@@ -190,3 +190,29 @@ test("le Studio de questions suit l'IA choisie (OpenAI), sans toucher à DeepSee
   const sent = JSON.parse(router.calls[0].init.body);
   assert.equal(sent.temperature, undefined); // GPT-5 : température par défaut uniquement
 });
+
+test("OpenRouter : modèle libre, gratuit à 0 $, en-têtes, sans response_format, <think> retiré", async () => {
+  process.env.OPENROUTER_API_KEY = "sk-or-test-0000000000";
+  assert.equal(providerConfigured("openrouter"), true);
+  assert.deepEqual(normalizeSettings({ provider: "openrouter", model: "google/gemma-3-27b-it:free" }).model, "google/gemma-3-27b-it:free");
+  assert.equal(priceFor("openrouter", "google/gemma-3-27b-it:free").output, 0);
+  assert.equal(priceFor("openrouter", "openrouter/free").input, 0);
+  assert.equal(priceFor("openrouter", "vendeur/modele-payant").output, 15); // prudent tant que le prix n'est pas saisi
+  assert.equal(priceFor("openrouter", "vendeur/modele-payant", { input: 1, output: 2 }).output, 2);
+  assert.equal(cacheModelId({ provider: "openrouter", model: "x/y:free" }), "openrouter/x/y:free");
+
+  let seen;
+  globalThis.fetch = async (url, init) => {
+    seen = { url: String(url), init, body: JSON.parse(init.body) };
+    return jsonResponse({ choices: [{ message: { content: "<think>hmm</think>{\"ok\":true}" }, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 50 } });
+  };
+  const r = await chat({ provider: "openrouter", model: "google/gemma-3-27b-it:free" }, { messages: [{ role: "user", content: "hi" }], json: true, userId: "u1" });
+  assert.equal(seen.url, "https://openrouter.ai/api/v1/chat/completions");
+  assert.equal(seen.init.headers.Authorization, "Bearer sk-or-test-0000000000");
+  assert.ok(seen.init.headers["X-Title"]);
+  assert.equal(seen.body.response_format, undefined);
+  assert.equal(seen.body.user, "u1");
+  assert.equal(r.content, '{"ok":true}');
+  assert.equal(r.usage.estimatedUsd, 0);
+  assert.equal(r.usage.provider, "openrouter");
+});

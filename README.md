@@ -154,6 +154,22 @@ Un indicateur vous indique l'état :
 > Sans clé, l'application fonctionne entièrement : seules les explications IA
 > sont désactivées (les réponses sont tout de même corrigées).
 
+## Choisir l'IA : OpenRouter et modèles gratuits
+
+Depuis **Admin → IA**, l'administrateur choisit le fournisseur et le modèle pour
+tous les élèves (DeepSeek, OpenAI, Anthropic ou **OpenRouter**). Avec OpenRouter,
+une seule clé (`OPENROUTER_API_KEY`, à créer sur openrouter.ai/keys) donne accès à
+n'importe quel modèle du catalogue : saisissez son identifiant dans le champ
+« Modèle » (ex. `vendeur/modele:free`) ou utilisez `openrouter/free`. Un modèle
+`:free` est compté à 0 $ ; pour un modèle payant, renseignez ses prix dans l'onglet
+afin que le budget mensuel reste exact. Le bouton **Tester cette IA** vérifie la
+clé et le modèle avant d'enregistrer.
+
+> Les modèles gratuits ont un débit limité par OpenRouter pour **l'ensemble du
+> site** (de l'ordre de 20 requêtes/minute et quelques dizaines par jour, plus si le
+> compte a du crédit) : le cache partagé des explications limite la casse, mais
+> prévoyez un petit crédit ou un modèle payant bon marché pour une classe entière.
+
 ## Explications IA gratuites (quotas & budget)
 
 Lernoviq peut offrir les explications IA à ses utilisateurs **tout en

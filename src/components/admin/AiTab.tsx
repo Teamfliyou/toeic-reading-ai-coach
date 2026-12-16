@@ -140,6 +140,12 @@ export default function AiTab({ request }: { request: (action: string, body: unk
           Tant qu'elle manque, le coach IA est désactivé pour les élèves.
         </p>
       )}
+      {provider === "openrouter" && (
+        <p className="lexora-subtle" style={{ margin: 0 }}>
+          OpenRouter : saisissez n'importe quel identifiant du catalogue (openrouter.ai/models), par exemple <code>vendeur/modele:free</code> pour un modèle gratuit (coût 0 $).
+          Les modèles gratuits ont un débit limité pour tout le site ; pour un modèle payant, renseignez ses prix ci-dessous.
+        </p>
+      )}
       <p className="lexora-subtle" style={{ margin: 0 }}>
         Les prix servent au calcul du budget. DeepSeek utilise le tarif officiel ; pour les autres fournisseurs, vérifiez les tarifs publiés et corrigez les champs si besoin.
         Réglage actuel : {currentLabel} · {state.current.model}
