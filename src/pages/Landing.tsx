@@ -71,7 +71,9 @@ export default function Landing({ hash }: { hash: string }) {
           <div>
             <h1>Au TOEIC, comprenez chaque erreur.</h1>
             <p className="site-lead">Lernoviq vous entraîne, repère le piège où vous êtes tombé et vous l'explique en français. Puis il vous le repose jusqu'à ce que ce soit acquis.</p>
-            <div className="site-actions"><a className="lexora-primary" href="#/inscription">Créer mon compte</a><a className="lexora-secondary" href="#/ecoles">Je suis une école</a></div>
+            <div className="site-actions">{state.pricing?.soloOpen
+              ? <><a className="lexora-primary" href="#/inscription">Créer mon compte</a><a className="lexora-secondary" href="#/ecoles">Je suis une école</a></>
+              : <><a className="lexora-primary" href="#/devis">Simuler le devis de mon école</a><a className="lexora-secondary" href="#/tarifs">Voir les tarifs</a></>}</div>
           </div>
           <TryQuestion />
         </section>
@@ -103,11 +105,13 @@ export default function Landing({ hash }: { hash: string }) {
             <div className="site-solo">
               <div><h3>Pour vous</h3><p>Tous les exercices, les examens blancs, les révisions et le coach IA.</p></div>
               <p className="site-price"><strong>{shortEuros(state.pricing.soloCents)}</strong> par mois</p>
-              <div><a className="lexora-primary" href="#/inscription">Créer mon compte</a>{state.pricing.soloNote && <p className="lexora-subtle">{state.pricing.soloNote}</p>}</div>
+              {state.pricing.soloOpen
+                ? <div><a className="lexora-primary" href="#/inscription">Créer mon compte</a>{state.pricing.soloNote && <p className="lexora-subtle">{state.pricing.soloNote}</p>}</div>
+                : <div><strong>Pas possible pour l'instant</strong><p className="lexora-subtle">Les inscriptions des particuliers ne sont pas encore ouvertes.</p></div>}
             </div>
           )}
           <h3 className="site-subtitle">Pour votre établissement</h3>
-          <p className="site-lead">Indiquez vos élèves, votre budget et votre durée. Le prix s'affiche tout de suite.</p>
+          <p className="site-lead">{state.pricing && state.pricing.orgCents > 0 && <>{shortEuros(state.pricing.orgCents)} de frais de service par mois, plus le prix par élève que vous choisissez, à partir de {shortEuros(state.pricing.levels[0].priceCents)}. </>}Le total s'affiche tout de suite.</p>
           <SimulatorLoader {...state} />
         </section>
 

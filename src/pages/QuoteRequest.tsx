@@ -18,7 +18,7 @@ export default function QuoteRequest() {
     <SitePage>
       <main className="lexora-shell site-section">
         <h1 className="site-title">Simulez votre devis</h1>
-        <p className="site-lead">Changez le nombre d'élèves, le budget ou la durée : le prix suit. Nous vous répondons ensuite sur votre page de suivi.</p>
+        <p className="site-lead">Choisissez vous-même le prix par élève : le total suit. Nous vous répondons ensuite sur votre page de suivi.</p>
         <SimulatorLoader {...state} />
       </main>
     </SitePage>

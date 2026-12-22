@@ -5,6 +5,7 @@ import SitePage from "@/components/SiteHeader";
 import { useAuth } from "@/lib/AuthContext";
 import { currentTrackingToken, trackingUrl } from "@/lib/activation";
 import { euros, frDate } from "@/lib/organizations";
+import { isServiceFee } from "@/lib/quotes";
 import { acceptQuote, declineQuote, priceSummary, trackRequest, useSchool, type PublicQuote, type Tracking as Info } from "@/lib/school";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -21,7 +22,7 @@ export default function Tracking() {
   }, [token]);
   useEffect(() => { void load(); }, [load]);
 
-  const changed = info?.quote && (info.quote.students !== info.students || info.quote.months !== info.months || info.quote.unitCents !== info.priceCents || info.quote.discountPct !== info.discountPct || info.quote.extras.length > 0);
+  const changed = info?.quote && (info.quote.students !== info.students || info.quote.months !== info.months || info.quote.unitCents !== info.priceCents || info.quote.discountPct !== info.discountPct || info.quote.extras.some((e) => !isServiceFee(e, info.quote!.months)));
   const title = !info ? "Suivre ma demande" : {
     pending: "Votre demande est bien arrivée", proposal: changed ? "Nous vous proposons ce devis" : "Votre demande est acceptée",
     expired: "Ce devis a expiré", declined: "Vous avez refusé ce devis", refused: "Votre demande n'a pas été retenue", open: "Votre espace est ouvert",
@@ -75,7 +76,7 @@ export function QuoteSummary({ quote: q, asked = null }: { quote: PublicQuote; a
         <div><dt>Engagement</dt><dd>{was(asked?.months, q.months, (n) => `${n} mois`)}{q.months} mois</dd></div>
         {q.extras.map((e, i) => <div key={i}><dt>{e.label}{e.quantity > 1 && ` × ${e.quantity}`}</dt><dd>{euros(e.quantity * e.unitCents)}</dd></div>)}
         {sum.discount > 0 && <div><dt>Remise {q.discountPct.toLocaleString("fr-FR")} %</dt><dd>−{euros(sum.discount)}</dd></div>}
-        <div><dt>Soit par mois{q.extras.length > 0 && ", hors lignes ajoutées"}</dt><dd>{euros(sum.monthlyNet)}{taxed && " HT"}</dd></div>
+        <div><dt>Soit par mois{q.extras.some((e) => !isServiceFee(e, q.months)) && ", hors lignes ajoutées"}</dt><dd>{euros(sum.monthlyNet)}{taxed && " HT"}</dd></div>
         {taxed && <div><dt>Total HT</dt><dd>{euros(sum.net)}</dd></div>}
         <div><dt>Total sur {q.months} mois{taxed && ", TVA comprise"}</dt><dd>{euros(sum.total)}</dd></div>
       </dl>

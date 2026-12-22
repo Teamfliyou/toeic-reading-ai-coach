@@ -1,12 +1,14 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import type { ReactNode } from "react";
 import { useAuth } from "@/lib/AuthContext";
+import { usePricing } from "@/lib/usePricing";
 import "@/pages/lexora.css";
 import "@/pages/landing.css";
 
 /** En-tête et pied de page du site public. */
 export default function SitePage({ children }: { children: ReactNode }) {
   const { session } = useAuth();
+  const { pricing } = usePricing();
   return (
     <div className="lexora-page site">
       <header className="site-head">
@@ -20,7 +22,7 @@ export default function SitePage({ children }: { children: ReactNode }) {
           <div className="site-account">
             {session ? <a className="lexora-primary" href="#/">Ouvrir mon espace</a> : <>
               <a className="site-login" href="#/connexion">Se connecter</a>
-              <a className="lexora-primary" href="#/inscription">Créer mon compte</a>
+              {pricing?.soloOpen ? <a className="lexora-primary" href="#/inscription">Créer mon compte</a> : <a className="lexora-primary" href="#/devis">Simuler un devis</a>}
             </>}
           </div>
         </div>

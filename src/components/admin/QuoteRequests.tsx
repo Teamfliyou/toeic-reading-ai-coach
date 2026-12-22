@@ -8,6 +8,8 @@ import { canAccept, REQUEST_STATUS, requestStep, type RequestStep, type QuoteReq
 const BLANK = { client: "", contact: "", email: "", phone: "", students: "", months: "12", message: "" };
 interface Props {
   requests: QuoteRequest[]; busy: boolean;
+  /** Frais de service mensuels ajoutés au devis à l'acceptation. */
+  orgCents: number;
   /** Renvoie `true` si la demande est enregistrée. */
   onAdd: (request: typeof BLANK) => Promise<boolean>;
   /** Accepte la simulation telle quelle, sans modification. */
@@ -17,7 +19,7 @@ interface Props {
 }
 
 /** Demandes de devis à traiter : reçues du site, ou notées après un appel ou un e-mail. */
-export default function QuoteRequests({ requests, busy, onAdd, onAccept, onRefuse, onLink, onOpen, onQuote, onStatus, onDelete }: Props) {
+export default function QuoteRequests({ requests, busy, orgCents, onAdd, onAccept, onRefuse, onLink, onOpen, onQuote, onStatus, onDelete }: Props) {
   const [form, setForm] = useState<typeof BLANK | null>(null);
   const [refusing, setRefusing] = useState<{ id: string; reply: string } | null>(null);
   const at = (step: RequestStep) => requests.filter((r) => requestStep(r) === step);
@@ -52,7 +54,7 @@ export default function QuoteRequests({ requests, busy, onAdd, onAccept, onRefus
     <div key={r.id} className="adm-row" role="group" aria-label={`Demande de ${r.client}`}>
       <div className="adm-row-main">
         <strong className="adm-break">{r.client}</strong>
-        {r.priceCents !== null && r.students && r.months && <span>{euros(r.priceCents)} par élève et par mois, soit <b>{euros(r.priceCents * r.students * (100 - r.discountPct) / 100)} HT par mois</b> pendant {r.months} mois{r.discountPct > 0 && `, remise de ${r.discountPct.toLocaleString("fr-FR")} % comprise`}</span>}
+        {r.priceCents !== null && r.students && r.months && <span>{euros(r.priceCents)} par élève et par mois, soit <b>{euros((r.priceCents * r.students + orgCents) * (100 - r.discountPct) / 100)} HT par mois</b>{orgCents > 0 && ` avec ${euros(orgCents)} de frais de service`} pendant {r.months} mois{r.discountPct > 0 && `, remise de ${r.discountPct.toLocaleString("fr-FR")} % comprise`}</span>}
         <span className="lexora-subtle adm-break">{[`Reçue le ${frDate(r.createdAt)}`, r.kind && KIND_LABELS[r.kind], r.source === "site" ? "depuis le site" : "ajoutée à la main", r.students && `${r.students} élève${r.students > 1 ? "s" : ""}`, r.months && `${r.months} mois`].filter(Boolean).join(" · ")}</span>
         {(r.contact || r.email || r.phone) && <span className="lexora-subtle adm-break">{r.contact}{r.contact && (r.email || r.phone) && " · "}{r.email && <a href={`mailto:${encodeURIComponent(r.email)}`}>{r.email}</a>}{r.email && r.phone && " · "}{r.phone && <a href={`tel:${r.phone.replace(/[^\d+]/g, "")}`}>{r.phone}</a>}</span>}
         {r.message && <p className="adm-flush adm-break quote-lines">{r.message}</p>}

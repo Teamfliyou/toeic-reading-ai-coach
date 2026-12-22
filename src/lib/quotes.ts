@@ -30,8 +30,16 @@ export const isExpired = (q: Pick<Quote, "status" | "data">, now = today()) => q
 
 /** Tarifs du site, réglés par l'administration. */
 export interface SitePricing {
-  soloCents: number; soloNote: string; minCents: number; maxCents: number; defaultCents: number; aiPct: number; commitments: { months: number; pct: number }[];
+  soloCents: number; soloNote: string; soloOpen: boolean;
+  /** Frais de service fixes, par établissement et par mois. */
+  orgCents: number; minCents: number; maxCents: number; defaultCents: number; aiPct: number; commitments: { months: number; pct: number }[];
 }
+
+type Extra = QuoteData["extras"][number];
+/** Frais de service de l'établissement, en ligne du devis (même intitulé dans server/pricing.mjs). */
+export const SERVICE_FEE = "Frais de service, par mois";
+export const serviceFee = (orgCents: number, months: number): Extra[] => (orgCents > 0 ? [{ label: SERVICE_FEE, quantity: months, unitCents: orgCents }] : []);
+export const isServiceFee = (e: Extra, months: number) => e.label === SERVICE_FEE && e.quantity === months;
 
 export type RequestStatus = "new" | "in_progress" | "refused" | "closed";
 /** Demande de devis reçue du site ou notée par l'administration. */

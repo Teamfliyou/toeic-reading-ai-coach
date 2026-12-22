@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { adminRequest } from "@/lib/bank/api";
 import { euros, today, type Organization } from "@/lib/organizations";
-import { addDays, centsText, contractMonths, defaultCompany, offerText, parseCents, quoteTotals, type LimitsInfo, type Offer, type QuoteData, type QuoteRequest, type QuoteSettings } from "@/lib/quotes";
+import { addDays, centsText, contractMonths, defaultCompany, offerText, parseCents, quoteTotals, SERVICE_FEE, serviceFee, type LimitsInfo, type Offer, type QuoteData, type QuoteRequest, type QuoteSettings } from "@/lib/quotes";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 interface Props {
@@ -10,13 +10,15 @@ interface Props {
   settings: QuoteSettings; organizations: Organization[]; limits: LimitsInfo;
   /** Demande à l'origine du devis : ses informations sont reprises. */
   request?: QuoteRequest | null;
+  /** Frais de service mensuels de l'établissement, ajoutés aux devis issus d'une demande. */
+  orgCents?: number;
   onCancel: () => void;
   /** `token` : lien à transmettre, si le devis vient d'être proposé à l'école. */
   onSaved: (id: string, warning: string, token?: string) => Promise<void>;
 }
 
 /** Création ou modification d'un devis ; choisir une école reprend ses élèves, son contrat et sa limite IA. */
-export default function QuoteEditor({ initial, offer, quoteId, organizationId, settings, organizations, limits, request = null, onCancel, onSaved }: Props) {
+export default function QuoteEditor({ initial, offer, quoteId, organizationId, settings, organizations, limits, request = null, orgCents = 0, onCancel, onSaved }: Props) {
   // Une copie repart à la date du jour ; l'entreprise du devis d'origine reste proposée si elle a changé depuis.
   // Sans entreprise enregistrée, le devis part au nom de Lernoviq : rien ne bloque l'enregistrement.
   const saved = settings.companies.length ? settings.companies : [defaultCompany()];
@@ -38,7 +40,7 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
   const [chosen, setChosen] = useState(Boolean(offer));
   // `null` : le texte suit automatiquement la limite tant qu'il n'a pas été modifié à la main.
   const [custom, setCustom] = useState<string | null>(initial?.description ?? null);
-  const [extras, setExtras] = useState((initial?.extras ?? []).map((e) => ({ label: e.label, quantity: String(e.quantity), unit: centsText(e.unitCents) })));
+  const [extras, setExtras] = useState((initial?.extras ?? serviceFee(orgCents, request?.months ?? 12)).map((e) => ({ label: e.label, quantity: String(e.quantity), unit: centsText(e.unitCents) })));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -55,6 +57,8 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
   const set = (key: keyof typeof form) => ({ className: "lexora-admin-input", value: form[key], onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value })) });
   const setC = (key: keyof typeof client) => ({ className: "lexora-admin-input", value: client[key], onChange: (e: { target: { value: string } }) => setClient((c) => ({ ...c, [key]: e.target.value })) });
 
+  /** Les frais de service mensuels suivent la durée du devis. */
+  const feeMonths = (months: string) => setExtras((list) => list.map((x) => (x.label === SERVICE_FEE ? { ...x, quantity: months } : x)));
   function choose(o: Offer) {
     setChosen(true);
     setCustom(null);
@@ -70,9 +74,11 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
     try {
       const own = await adminRequest<{ limitCents: number | null; daily: number | null }>("org-limits", { organizationId: id });
       if (!chosen) { setDaily(String(own.daily ?? limits.daily)); setCustom(null); }
+      const months = String(contractMonths(o.startsOn, o.endsOn) ?? form.months);
+      feeMonths(months);
       setForm((f) => ({
         ...f, limit: chosen ? f.limit : centsText(own.limitCents ?? limits.defaultCents),
-        students: String(Math.max(o.seats ?? 0, o.students) || ""), months: String(contractMonths(o.startsOn, o.endsOn) ?? f.months),
+        students: String(Math.max(o.seats ?? 0, o.students) || ""), months,
       }));
     } catch (e) { setError(message(e)); }
   }
@@ -114,7 +120,7 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
         </div>}
         <div className="adm-fields">
           <label>Nombre d'élèves<input type="number" {...set("students")} required min={1} max={100000} /></label>
-          <label>Nombre de mois<input type="number" {...set("months")} required min={1} max={60} /></label>
+          <label>Nombre de mois<input type="number" {...set("months")} onChange={(e) => { set("months").onChange(e); feeMonths(e.target.value); }} required min={1} max={60} /></label>
           <label>Budget IA par élève et par mois (€)<input {...set("limit")} required inputMode="decimal" /></label>
           <label>Frais de service par élève et par mois (€)<input {...set("fee")} required inputMode="decimal" /></label>
           <label>Explications et questions par jour<input type="number" className="lexora-admin-input" required min={1} max={500} value={daily} onChange={(e) => setDaily(e.target.value)} /></label>

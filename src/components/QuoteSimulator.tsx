@@ -2,6 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { keepTrackingToken } from "@/lib/activation";
 import { euros } from "@/lib/organizations";
+import { serviceFee } from "@/lib/quotes";
 import { KIND_LABELS, priceSummary, sendQuoteRequest, type Pricing } from "@/lib/school";
 
 const BLANK = { firstName: "", lastName: "", client: "", kind: "school", email: "", phone: "", students: "30", message: "", website: "" };
@@ -22,7 +23,7 @@ export default function QuoteSimulator({ pricing }: { pricing: Pricing }) {
   const level = levels.find((l) => l.priceCents === price) ?? levels[0];
   const commitment = commitments.find((c) => c.months === months)!;
   const students = Math.min(100_000, Math.max(0, Math.floor(Number(form.students)) || 0));
-  const sum = priceSummary({ unitCents: level.priceCents, students, months, discountPct: commitment.pct, vatPct: pricing.vatPct });
+  const sum = priceSummary({ unitCents: level.priceCents, students, months, discountPct: commitment.pct, vatPct: pricing.vatPct, extras: serviceFee(pricing.orgCents, months) });
   const taxed = pricing.vatPct > 0;
 
   async function submit(event: FormEvent) {
@@ -48,7 +49,7 @@ export default function QuoteSimulator({ pricing }: { pricing: Pricing }) {
           <legend>Votre besoin</legend>
           <label>Nombre d'élèves<input type="number" inputMode="numeric" {...set("students")} required min={1} max={100000} /></label>
           <div className="sim-price">
-            <label htmlFor="sim-price">Budget par élève et par mois <output htmlFor="sim-price">{shortEuros(level.priceCents)}{taxed && " HT"}</output></label>
+            <label htmlFor="sim-price">Votre prix par élève et par mois <output htmlFor="sim-price">{shortEuros(level.priceCents)}{taxed && " HT"}</output></label>
             <input id="sim-price" type="range" min={0} max={levels.length - 1} step={1} value={levels.indexOf(level)} disabled={levels.length < 2}
               aria-valuetext={`${shortEuros(level.priceCents)} par élève et par mois`} onChange={(e) => setPrice(levels[Number(e.target.value)].priceCents)} />
             <div className="sim-range" aria-hidden="true"><span>{shortEuros(levels[0].priceCents)}</span><span>{shortEuros(levels[levels.length - 1].priceCents)}</span></div>
@@ -81,7 +82,8 @@ export default function QuoteSimulator({ pricing }: { pricing: Pricing }) {
           <p className="sim-total"><strong>{euros(sum.monthlyNet)}</strong><span>{taxed && "HT "}par mois</span></p>
           <dl>
             <div><dt>Par élève et par mois</dt><dd>{euros(sum.studentNet)}</dd></div>
-            <div><dt>{plural(students, "élève")} pendant {months} mois</dt><dd>{euros(sum.net)}{taxed && " HT"}</dd></div>
+            {pricing.orgCents > 0 && <div><dt>Frais de service par mois</dt><dd>{euros(pricing.orgCents)}</dd></div>}
+            <div><dt>Total pour {plural(students, "élève")} pendant {months} mois</dt><dd>{euros(sum.net)}{taxed && " HT"}</dd></div>
             {sum.discount > 0 && <div><dt>Dont remise d'engagement</dt><dd>−{euros(sum.discount)}</dd></div>}
             {taxed && <div><dt>Total avec TVA {pricing.vatPct.toLocaleString("fr-FR")} %</dt><dd>{euros(sum.total)} TTC</dd></div>}
           </dl>

@@ -8,7 +8,7 @@ import { recordAudit } from "./audit.mjs";
 import { BankError, rpc } from "./bank/db.mjs";
 import { randomBytes } from "node:crypto";
 import { db, describeLimits, optionalInt, parseLimitCents, saveLimits } from "./limits.mjs";
-import { levelOf, levelText, readPricing, savePricing } from "./pricing.mjs";
+import { levelOf, levelText, readPricing, savePricing, serviceFee } from "./pricing.mjs";
 
 const ACTIONS = new Set(["limits", "limits-save", "org-limits", "org-limits-save", "org-student-limit", "quotes", "quote-save", "quote-status", "quote-delete", "quote-settings-save", "quote-request-save", "quote-request-status", "quote-request-delete", "quote-request-accept", "quote-request-refuse", "quote-request-link", "pricing-save"]);
 export const isBillingAction = (action) => ACTIONS.has(action);
@@ -143,7 +143,8 @@ async function quoteFromRequest(requestId) {
   if (!r) throw new Error("Demande introuvable.");
   if (!r.email || !r.students || !r.months || r.priceCents === null) throw new Error("Cette demande est incomplète : faites le devis à la main.");
   const settings = await readSettings();
-  const level = await levelOf(await readPricing(), r.priceCents);
+  const pricing = await readPricing();
+  const level = await levelOf(pricing, r.priceCents);
   return {
     prefix: settings.prefix,
     data: parseQuote({
@@ -151,7 +152,7 @@ async function quoteFromRequest(requestId) {
       client: { name: r.client, contact: r.contact, email: r.email },
       issuedOn: plusDays(0), validUntil: plusDays(settings.validityDays),
       students: r.students, months: r.months, limitCents: level.limitCents, feeCents: level.feeCents, daily: level.daily,
-      description: levelText(level), discountPct: r.discountPct, vatPct: settings.vatPct, vatNote: settings.vatNote, terms: settings.terms,
+      description: levelText(level), extras: serviceFee(pricing.orgCents, r.months), discountPct: r.discountPct, vatPct: settings.vatPct, vatNote: settings.vatNote, terms: settings.terms,
     }),
   };
 }
@@ -209,7 +210,7 @@ export async function handleBillingAction(action, { req, res, user, json, readBo
     }
     if (action === "pricing-save") {
       const pricing = await savePricing(body, user.username);
-      await audit("quote.pricing", "site", { particulier: pricing.soloCents / 100, ecole_min: pricing.minCents / 100, ecole_max: pricing.maxCents / 100 });
+      await audit("quote.pricing", "site", { particulier: pricing.soloCents / 100, inscriptions: pricing.soloOpen ? "ouvertes" : "fermées", frais_etablissement: pricing.orgCents / 100, ecole_min: pricing.minCents / 100, ecole_max: pricing.maxCents / 100 });
       return json(res, 200, { pricing });
     }
     if (action === "quote-request-accept") {
