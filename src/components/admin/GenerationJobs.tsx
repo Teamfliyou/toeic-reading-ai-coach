@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminRequest } from "@/lib/bank/api";
 import type { Filters, JobPlan, JobReport, JobRow } from "@/lib/bank/types";
@@ -138,7 +139,7 @@ export default function GenerationJobs({ isAdmin, onOpenLibrary }: { isAdmin: bo
   return (
     <div style={{ display: "grid", gap: 18 }}>
       <section className="lexora-card" aria-label="Nouvelle génération">
-        <h2>Génération massive</h2>
+        <h2>Nouvelle génération</h2>
         <p className="lexora-muted">Les questions sont produites par lots de 20 maximum, en file d'attente persistante : vous pouvez fermer la page, reprendre, mettre en pause ou annuler. Rien n'est publié automatiquement : les questions sans alerte passent <strong>en validation</strong>, les suspectes restent en <strong>brouillon à vérifier</strong>.</p>
         <div className="lexora-admin-grid">
           <label>Partie

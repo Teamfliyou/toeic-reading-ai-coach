@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import categories from "../../../data/categories.json";
 
 export interface BatchQuestion {

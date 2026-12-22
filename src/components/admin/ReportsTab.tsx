@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useCallback, useEffect, useState } from "react";
 
 interface Report {
@@ -52,7 +53,6 @@ export default function ReportsTab({ request }: { request: Request }) {
 
   return (
     <section className="lexora-card" aria-label="Signalements de questions">
-      <h2>Signalements</h2>
       <div style={{ display: "flex", gap: 8, margin: "12px 0" }} role="tablist">
         {(Object.keys(STATUS_LABELS) as (keyof typeof STATUS_LABELS)[]).map((s) => (
           <button key={s} type="button" role="tab" aria-selected={status === s} className={status === s ? "lexora-primary" : "lexora-secondary"} onClick={() => setStatus(s)}>

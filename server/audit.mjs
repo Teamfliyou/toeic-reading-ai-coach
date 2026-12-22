@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Journal d'audit des actions sensibles de l'administration.
 //
 // Table `admin_audit_log` (supabase/admin_audit.sql), accessible au seul
@@ -28,6 +29,12 @@ export const AUDIT_ACTIONS = [
   "generation.create",
   "generation.control",
   "ai.settings",
+  "org.create",
+  "org.rename",
+  "org.delete",
+  "org.import",
+  "org.student_password",
+  "org.student_remove",
 ];
 
 function config() {

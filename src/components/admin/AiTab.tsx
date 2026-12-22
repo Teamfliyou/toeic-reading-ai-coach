@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useCallback, useEffect, useState } from "react";
 
 type Limits = { daily: number | null; perMinute: number | null; course: number | null };
@@ -100,7 +101,7 @@ export default function AiTab({ request }: { request: (action: string, body: unk
   return (
     <section className="lexora-card" style={{ display: "grid", gap: 18 }}>
       <div>
-        <h2 style={{ marginBottom: 6 }}>IA du site</h2>
+        <h2 style={{ marginBottom: 6 }}>Modèle utilisé</h2>
         <p className="lexora-muted" style={{ margin: 0 }}>
           L'IA choisie ici répond à tous les élèves : explications, questions de relance et cours dédiés. Les élèves n'ont aucune clé à saisir ;
           la consommation est facturée au compte de ce fournisseur et plafonnée par le budget mensuel.
