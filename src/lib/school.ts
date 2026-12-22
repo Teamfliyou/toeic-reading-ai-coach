@@ -33,7 +33,7 @@ export function priceSummary(q: { unitCents: number; students: number; months: n
   const base = { students: q.students, months: q.months, limitCents: q.unitCents, feeCents: 0, discountPct: q.discountPct, vatPct: q.vatPct };
   const all = quoteTotals({ ...base, extras: q.extras ?? [] });
   const access = quoteTotals({ ...base, extras: (q.extras ?? []).filter((e) => isServiceFee(e, q.months)) });
-  return { ...all, monthlyNet: Math.round(access.net / q.months), studentNet: Math.round((q.unitCents * (100 - q.discountPct)) / 100) };
+  return { ...all, monthlyNet: Math.round(access.net / q.months) };
 }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {

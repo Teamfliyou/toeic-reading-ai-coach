@@ -14,7 +14,7 @@ const TTL_MS = 60_000;
 export const DEFAULT_PRICING = {
   soloCents: 1000, soloNote: "Aucun paiement n'est demandé pour l'instant.", soloOpen: false,
   orgCents: 1000, minCents: 100, maxCents: 2000, defaultCents: 100, aiPct: 10,
-  commitments: [3, 6, 10, 12, 24].map((months) => ({ months, pct: 0 })),
+  commitments: [[3, 0], [6, 5], [10, 5], [12, 10], [24, 15]].map(([months, pct]) => ({ months, pct })),
 };
 let cached = null;
 export const resetPricingCache = () => { cached = null; };
