@@ -127,6 +127,20 @@ test("devis : numérotation, copie figée, modification en brouillon seulement, 
   for (const bad of [{ students: 0 }, { months: "x" }, { validUntil: "2026-01-01" }, { client: { name: "" } }, { vatPct: 120 }, { company: {} }, { limitCents: -1 }]) assert.equal((await call("quote-save", { quote: { ...quote, ...bad } })).status, 400, JSON.stringify(bad));
 });
 
+test("offres : proposées par défaut, enregistrées, modifiées ; limites par jour gardées dans le devis", async () => {
+  const first = (await call("quotes")).data.settings;
+  assert.deepEqual(first.offers.map((o) => [o.limitCents, o.daily]), [[100, 20], [200, 40], [500, 100]]);
+  const mine = { name: "Lycée", limitCents: 300, feeCents: 150, daily: 60 };
+  assert.equal((await call("quote-settings-save", { ...first, offers: [mine] })).status, 200);
+  assert.deepEqual((await call("quotes")).data.settings.offers, [mine]);
+  await call("quote-settings-save", { ...first, offers: [] });
+  assert.deepEqual((await call("quotes")).data.settings.offers, []);
+  for (const bad of [{ name: "" }, { limitCents: -1 }, { limitCents: null }, { daily: 0 }, { daily: 501 }, { feeCents: "x" }]) assert.equal((await call("quote-settings-save", { ...first, offers: [{ ...mine, ...bad }] })).status, 400, JSON.stringify(bad));
+  assert.equal((await call("quote-settings-save", { ...first, offers: Array(13).fill(mine) })).status, 400);
+  await call("quote-save", { quote: { ...quote, daily: 60 } });
+  assert.equal((await call("quotes")).data.quotes[0].data.daily, 60);
+});
+
 test("SQL : élèves et visiteurs n'ont aucun accès", async () => {
   for (const role of ["anon", "authenticated"]) for (const query of ["select * from public.quotes", "select public.quote_list()", "select public.setting_read('quotes')", "select public.setting_write('limits', '{}', 'x')", "select public.ai_student_spent(gen_random_uuid())", "select public.org_limits(gen_random_uuid())"]) {
     await assert.rejects(asRole(db, role, () => db.query(query)), /permission denied/, `${role} : ${query}`);

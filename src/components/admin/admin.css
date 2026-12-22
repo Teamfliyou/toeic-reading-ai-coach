@@ -184,3 +184,11 @@
   .quote{max-width:none;padding:16mm;border:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}
   .quote tr{break-inside:avoid}
 }
+
+/* Offres présélectionnées */
+.adm-offers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:16px}
+.adm-offer{display:grid;gap:14px;align-content:start;grid-template-rows:auto auto 1fr auto auto}
+.adm-offeractions{display:flex;gap:8px;flex-wrap:wrap}
+.adm-offerform{padding:20px;border:1px solid var(--line);border-radius:18px;background:#FAF9F5}
+.adm-choices{display:flex;gap:8px;flex-wrap:wrap}
+.adm-choices .adm-btn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
