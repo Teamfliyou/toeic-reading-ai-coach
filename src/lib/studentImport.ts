@@ -1,7 +1,8 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
-// Lecture d'une liste d'élèves (Excel, CSV ou texte collé) et fichier des identifiants à distribuer.
+// Lecture d'une liste d'élèves (Excel, CSV ou texte collé) et fichier des liens d'activation à distribuer.
 
 import { detectDelimiter, parseCsv } from "./bank/csv.ts";
+import { activationUrl } from "./activation.ts";
 import { buildXlsx, readXlsx } from "./bank/xlsx.ts";
 
 export const MAX_STUDENTS = 2000;
@@ -31,7 +32,8 @@ export interface StudentResult {
   email: string;
   group: string;
   status: "created" | "linked" | "already" | "error";
-  password?: string;
+  /** Jeton du lien d'activation, renvoyé une seule fois. */
+  token?: string;
   message?: string;
 }
 
@@ -114,10 +116,11 @@ export function templateFile(): { bytes: Uint8Array; type: string } {
   return { bytes: buildXlsx([{ name: "Élèves", rows, widths: [18, 18, 34, 18], boldHeader: true }]), type: XLSX_TYPE };
 }
 
-export function credentialsFile(results: StudentResult[], site: string): { bytes: Uint8Array; type: string } {
+/** Liens personnels à distribuer ; les élèves sans nouveau lien n'y figurent pas. */
+export function linksFile(results: Pick<StudentResult, "firstName" | "lastName" | "group" | "email" | "token">[], origin: string): { bytes: Uint8Array; type: string } {
   const rows = [
-    ["Prénom", "Nom", "Classe", "Adresse e-mail", "Mot de passe provisoire", "Site"],
-    ...results.filter((r) => r.password).map((r) => [r.firstName, r.lastName, r.group, r.email, r.password!, site]),
+    ["Prénom", "Nom", "Classe", "Adresse e-mail", "Lien personnel pour choisir son mot de passe"],
+    ...results.filter((r) => r.token).map((r) => [r.firstName, r.lastName, r.group, r.email, activationUrl(origin, r.token!)]),
   ];
-  return { bytes: buildXlsx([{ name: "Identifiants", rows, widths: [18, 18, 18, 34, 26, 30], boldHeader: true }]), type: XLSX_TYPE };
+  return { bytes: buildXlsx([{ name: "Liens d'activation", rows, widths: [18, 18, 18, 34, 90], boldHeader: true }]), type: XLSX_TYPE };
 }

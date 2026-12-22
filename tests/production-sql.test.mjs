@@ -15,7 +15,7 @@ test("production_a_executer.sql : synchronisé, rejouable, et débloque le coach
   const db = await createBankDb({ seed: true });
   await db.exec(`
     create schema auth;
-    create table auth.users (id uuid primary key);
+    create table auth.users (id uuid primary key, email text, raw_app_meta_data jsonb, last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
     grant usage on schema auth to anon, authenticated, service_role;
     insert into auth.users values ('00000000-0000-4000-8000-000000000001'), ('00000000-0000-4000-8000-000000000002');

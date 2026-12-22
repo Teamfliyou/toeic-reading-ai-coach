@@ -34,6 +34,12 @@ export const AUDIT_ACTIONS = [
   "org.delete",
   "org.import",
   "org.student_password",
+  "org.student_links",
+  "org.student_update",
+  "org.student_delete",
+  "org.update",
+  "org.payment_save",
+  "org.payment_delete",
   "org.student_remove",
 ];
 

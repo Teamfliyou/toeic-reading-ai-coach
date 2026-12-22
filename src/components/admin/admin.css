@@ -119,3 +119,17 @@
   .adm-grid-3,.adm-mapping{grid-template-columns:minmax(0,1fr)}
   .adm-stats{gap:8px}.adm-stat{padding:14px;border-radius:18px}.adm-stat strong{font-size:28px}
 }
+
+/* Suivi des organisations : paiements, contrat, activation */
+.adm-tag[data-tone=ok]{background:#E4F3C0;color:#2F4A00}
+.adm-org .adm-tags{margin-top:8px}
+.adm-alert{font-size:12.5px;font-weight:600;color:#A5340B}
+.adm-stat--money strong{font-size:28px;overflow-wrap:anywhere}
+.adm-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:16px}
+.adm-views{display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--track);width:fit-content;max-width:100%;overflow-x:auto}
+.adm-views button{min-height:42px;padding:0 18px;border:0;border-radius:999px;background:none;color:var(--ink);font:inherit;font-size:14.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.adm-views button[aria-pressed=true]{background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.adm-toolbar{margin-bottom:18px}
+.adm-amount{min-width:100px;text-align:right;font-variant-numeric:tabular-nums}
+.adm-callout{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:18px;padding:14px 18px;border-radius:16px;background:#FAF9F5;border:1px solid var(--line);font-size:14px}
+@media(max-width:760px){.adm-stat--money strong{font-size:16px}.adm-stat--money{padding:12px}.adm-amount{min-width:0;text-align:left}}

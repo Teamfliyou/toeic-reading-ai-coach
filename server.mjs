@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import "dotenv/config";
 import express from "express";
 import { fileURLToPath } from "node:url";
@@ -7,6 +8,7 @@ import { handleAdmin } from "./server/admin.mjs";
 import { handleCoach } from "./server/coach.mjs";
 import { handleCourse } from "./server/course.mjs";
 import { handleReport } from "./server/report.mjs";
+import { handleActivate } from "./server/activation.mjs";
 import cron from "./api/cron.mjs";
 import { securityHeaders } from "./server/security-headers.mjs";
 
@@ -23,6 +25,7 @@ app.post("/api/explain", handleExplain);
 app.post("/api/coach", handleCoach);
 app.post("/api/course", handleCourse);
 app.post("/api/report", handleReport);
+app.post("/api/activate", handleActivate);
 app.all("/api/cron", cron);
 
 const distDir = join(__dirname, "dist");

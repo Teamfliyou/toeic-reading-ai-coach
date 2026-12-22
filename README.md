@@ -390,9 +390,12 @@ Un éditeur peut générer et publier des questions, mais ne peut pas gérer les
 **Administration → Organisations** (administrateurs) : créez une école ou une entreprise, puis importez la liste de ses élèves (Excel, CSV ou texte collé ; 2 000 lignes maximum ; adresse e-mail obligatoire).
 
 1. Exécutez `supabase/organizations.sql` dans le SQL Editor (idempotent, inclus dans `production_a_executer.sql`).
-2. Chaque nouvel élève reçoit un compte Supabase Auth déjà confirmé et un mot de passe provisoire. Aucun e-mail n'est envoyé : téléchargez le fichier des identifiants à la fin de l'import, les mots de passe ne sont ni enregistrés ni réaffichés.
-3. Un élève déjà inscrit est seulement rattaché : son mot de passe ne peut pas être changé par l'administration.
+2. Chaque nouvel élève reçoit un compte Supabase Auth déjà confirmé, sans mot de passe, et un **lien personnel** (30 jours, usage unique) où il choisit le sien. Aucun e-mail n'est envoyé : téléchargez le fichier des liens à la fin de l'import. Seule l'empreinte du lien est enregistrée ; vous pouvez en créer un nouveau à tout moment.
+3. Un élève déjà inscrit est seulement rattaché : l'administration ne peut ni changer son mot de passe ni supprimer son compte.
 4. Retirer un élève ou supprimer une organisation conserve les comptes et les progrès.
+
+5. **Paiements** : suivi manuel (à venir, payé, en retard) ; le site n'encaisse rien. Une organisation avec des paiements ne peut pas être supprimée : passez-la au statut « Terminée ».
+6. Le statut et le nombre de places sont indicatifs et ne bloquent pas l'accès des élèves.
 
 Essai local sans Supabase : `npm run demo:bank -- --rebuild`, puis `http://localhost:4173/#/admin`.
 

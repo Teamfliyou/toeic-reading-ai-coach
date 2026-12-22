@@ -1,19 +1,23 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Organisations et création de comptes élèves en lot (réservé aux administrateurs).
 //
-// Les comptes sont créés dans Supabase Auth avec la clé service_role. Le mot de passe
-// provisoire n'est jamais enregistré ni journalisé : il est renvoyé une seule fois à
-// l'administrateur. Un compte qui existait déjà est seulement rattaché, sans y toucher.
-import { randomInt } from "node:crypto";
+// Les comptes sont créés dans Supabase Auth avec la clé service_role, SANS mot de passe connu :
+// chaque élève choisit le sien avec un lien personnel (server/activation.mjs). Le lien n'est
+// renvoyé qu'une fois ; seule son empreinte est enregistrée. Un compte qui existait déjà est
+// seulement rattaché, sans y toucher.
+import { randomBytes } from "node:crypto";
+import { tokenHash } from "./activation.mjs";
 import { rpc, BankError } from "./bank/db.mjs";
 import { recordAudit } from "./audit.mjs";
 
 export const MAX_IMPORT_ROWS = 25;
 const CONCURRENCY = 5;
+export const LINK_DAYS = 30;
+const MAX_LINKS = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
 
-const ACTIONS = new Set(["org-list", "org-create", "org-rename", "org-delete", "org-students", "org-import", "org-student-password", "org-student-remove"]);
+const ACTIONS = new Set(["org-list", "org-create", "org-delete", "org-students", "org-import", "org-student-links", "org-student-update", "org-student-remove", "org-student-delete", "org-update", "org-payments", "org-payment-save", "org-payment-delete"]);
 export const isOrgAction = (action) => ACTIONS.has(action);
 
 const fail = (message, status = 400) => new BankError(message, { status, expose: true });
@@ -37,16 +41,7 @@ async function db(name, args) {
   }
 }
 
-/** Mot de passe provisoire facile à recopier (sans l, 1, o, 0) : « Kavi-4829-remu ». */
-export function temporaryPassword() {
-  const pick = (chars) => chars[randomInt(chars.length)];
-  const word = () => [0, 1].map(() => pick("bcdfghjkmnprstvz") + pick("aeiu")).join("");
-  const first = word();
-  const digits = Array.from({ length: 4 }, () => pick("23456789")).join("");
-  return `${first[0].toUpperCase()}${first.slice(1)}-${digits}-${word()}`;
-}
-
-async function authAdmin(method, path, body) {
+export async function authAdmin(method, path, body) {
   let res;
   try {
     res = await fetch(new URL(`/auth/v1/admin/users${path}`, process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL), {
@@ -67,6 +62,8 @@ async function authAdmin(method, path, body) {
   const reason = `${data?.error_code ?? ""} ${data?.msg ?? data?.message ?? ""}`;
   if (/email_exists|already/i.test(reason)) throw fail("Un compte vient d'être créé avec cette adresse : relancez l'import.", 409);
   if (/email.*invalid|validate email/i.test(reason)) throw fail("Adresse e-mail refusée par le service de comptes.");
+  if (/weak_password|password should|pwned/i.test(reason)) throw fail("Mot de passe trop simple ou trop courant : choisissez-en un autre.");
+  if (/different from the old|same_password/i.test(reason)) throw fail("Choisissez un mot de passe différent de l'ancien.");
   if (res.status === 429) throw fail("Trop de créations à la fois : relancez l'import dans une minute.", 429);
   console.warn(`Supabase Auth admin : ${res.status} ${String(data?.error_code ?? "")}`);
   throw fail("Le service de comptes a refusé l'opération.", 502);
@@ -91,6 +88,17 @@ export function normalizeStudents(rows) {
   });
 }
 
+/** Crée un lien par élève et renvoie Map(identifiant → jeton) ; les liens précédents sont annulés. */
+async function createLinks(organizationId, userIds) {
+  const tokens = new Map(userIds.map((id) => [id, randomBytes(32).toString("base64url")]));
+  const done = await db("org_activation_create", {
+    p_org: organizationId, p_days: LINK_DAYS,
+    p_links: [...tokens].map(([userId, token]) => ({ userId, hash: tokenHash(token) })),
+  });
+  const accepted = new Set(done);
+  return new Map([...tokens].filter(([id]) => accepted.has(id)));
+}
+
 export async function importStudents(organizationId, rows) {
   const students = normalizeStudents(rows);
   const emails = students.filter((s) => !s.message).map((s) => s.email);
@@ -109,24 +117,25 @@ export async function importStudents(organizationId, rows) {
         await link(student, existing.id, existing.managed);
         return { ...student, status: existing.member ? "already" : "linked" };
       }
-      const password = temporaryPassword();
       const created = await authAdmin("POST", "", {
         email: student.email,
-        password,
         email_confirm: true,
         user_metadata: { first_name: student.firstName, last_name: student.lastName },
         app_metadata: { lernoviq_managed: true },
       });
       const id = created?.id ?? created?.user?.id;
       if (!id) throw fail("Réponse inattendue du service de comptes.", 502);
+      let token;
       try {
         await link(student, id, true);
+        token = (await createLinks(organizationId, [id])).get(id);
+        if (!token) throw fail("Lien d'activation non créé : relancez l'import.", 500);
       } catch (error) {
-        // Sans rattachement, le mot de passe serait perdu : on annule ce compte tout neuf.
+        // Un compte sans rattachement ou sans lien serait inutilisable : on annule ce compte tout neuf.
         await authAdmin("DELETE", `/${id}`).catch(() => {});
         throw error;
       }
-      return { ...student, status: "created", password };
+      return { ...student, status: "created", token };
     } catch (error) {
       return { ...student, status: "error", message: error?.expose ? error.message : "Erreur du serveur : relancez l'import." };
     }
@@ -144,13 +153,59 @@ export async function importStudents(organizationId, rows) {
   return { name: found.name, results };
 }
 
-async function resetStudentPassword(organizationId, userId) {
+const date = (value, label, required = false) => {
+  if (value === null || value === undefined || value === "") {
+    if (required) throw fail(`${label} : date obligatoire.`);
+    return null;
+  }
+  const valid = typeof value === "string" && /^(19|20)\d{2}-\d{2}-\d{2}$/.test(value) && new Date(`${value}T00:00:00Z`).toISOString().startsWith(value);
+  if (!valid) throw fail(`${label} : date invalide.`);
+  return value;
+};
+const longText = (value, max) => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim().slice(0, max) : "");
+
+export function parseDetails(body) {
+  const details = {
+    name: orgName(body?.name),
+    status: body?.status,
+    contactName: text(body?.contactName, 120),
+    contactEmail: text(body?.contactEmail, 255).toLowerCase(),
+    contactPhone: text(body?.contactPhone, 40),
+    address: longText(body?.address, 400),
+    notes: longText(body?.notes, 4000),
+    seats: body?.seats === null || body?.seats === undefined || body?.seats === "" ? null : Number(body.seats),
+    startsOn: date(body?.startsOn, "Début du contrat"),
+    endsOn: date(body?.endsOn, "Fin du contrat"),
+  };
+  if (!["trial", "active", "paused", "ended"].includes(details.status)) throw fail("Statut invalide.");
+  if (details.contactEmail && !EMAIL.test(details.contactEmail)) throw fail("L'adresse e-mail du contact est invalide.");
+  if (details.seats !== null && (!Number.isInteger(details.seats) || details.seats < 1 || details.seats > 100000)) throw fail("Le nombre de places doit être un entier positif.");
+  if (details.startsOn && details.endsOn && details.endsOn < details.startsOn) throw fail("La fin du contrat doit être après son début.");
+  return details;
+}
+
+export function parsePayment(body) {
+  const payment = {
+    label: text(body?.label, 160),
+    reference: text(body?.reference, 60),
+    amountCents: Number(body?.amountCents),
+    dueOn: date(body?.dueOn, "Échéance", true),
+    paidOn: date(body?.paidOn, "Date de paiement"),
+    method: body?.method ?? "",
+    note: longText(body?.note, 1000),
+  };
+  if (!payment.label) throw fail("Indiquez un intitulé.");
+  if (!Number.isInteger(payment.amountCents) || payment.amountCents < 1 || payment.amountCents > 1e11) throw fail("Montant invalide.");
+  if (!["", "transfer", "card", "check", "cash", "other"].includes(payment.method)) throw fail("Moyen de paiement invalide.");
+  return payment;
+}
+
+/** Élève de l'organisation dont le compte est géré par l'administration (jamais un compte personnel). */
+async function managedStudent(organizationId, userId) {
   const student = (await db("org_students", { p_org: organizationId })).find((s) => s.id === userId);
   if (!student) throw fail("Élève introuvable dans cette organisation.", 404);
-  if (!student.managed) throw fail("Cet élève a créé son compte lui-même : il doit utiliser « Mot de passe oublié ».", 403);
-  const password = temporaryPassword();
-  await authAdmin("PUT", `/${userId}`, { password });
-  return { ...student, password };
+  if (!student.managed) throw fail("Cet élève a créé son compte lui-même : l'administration ne peut pas le modifier.", 403);
+  return student;
 }
 
 export async function handleOrgAction(action, { req, res, user, json, readBody }) {
@@ -165,11 +220,6 @@ export async function handleOrgAction(action, { req, res, user, json, readBody }
       return json(res, 201, { organization });
     }
     const id = uuid(body.organizationId);
-    if (action === "org-rename") {
-      const organization = await db("org_save", { p_id: id, p_name: orgName(body.name), p_actor: user.username });
-      await audit("org.rename", organization.name);
-      return json(res, 200, { organization });
-    }
     if (action === "org-delete") {
       const removed = await db("org_delete", { p_id: id });
       await audit("org.delete", removed.name);
@@ -182,12 +232,44 @@ export async function handleOrgAction(action, { req, res, user, json, readBody }
       await audit("org.import", name, { crees: count("created"), rattaches: count("linked"), deja_inscrits: count("already"), erreurs: count("error") });
       return json(res, 200, { results });
     }
+    if (action === "org-update") {
+      const details = parseDetails(body);
+      await db("org_update", { p_id: id, p_details: details });
+      await audit("org.update", details.name, { status: details.status });
+      return json(res, 200, { ok: true });
+    }
+    if (action === "org-payments") return json(res, 200, { payments: await db("org_payments", { p_org: id }) });
+    if (action === "org-payment-save") {
+      const payment = parsePayment(body.payment);
+      const paymentId = body.paymentId ? uuid(body.paymentId) : null;
+      await db("org_payment_save", { p_org: id, p_id: paymentId, p_payment: payment, p_actor: user.username });
+      await audit("org.payment_save", payment.label, { organisation: id, montant: payment.amountCents / 100, echeance: payment.dueOn, paye_le: payment.paidOn, nouveau: !paymentId });
+      return json(res, 200, { ok: true });
+    }
+    if (action === "org-payment-delete") {
+      const removed = await db("org_payment_delete", { p_org: id, p_id: uuid(body.paymentId) });
+      await audit("org.payment_delete", removed.label, { organisation: id });
+      return json(res, 200, { ok: true });
+    }
+    if (action === "org-student-links") {
+      if (!Array.isArray(body.studentIds) || !body.studentIds.length || body.studentIds.length > MAX_LINKS) throw fail(`Demandez entre 1 et ${MAX_LINKS} liens à la fois.`);
+      const links = await createLinks(id, [...new Set(body.studentIds.map(uuid))]);
+      if (!links.size) throw fail("Aucun lien créé : ces élèves gèrent eux-mêmes leur compte.", 403);
+      await audit("org.student_links", id, { liens: links.size });
+      return json(res, 200, { links: [...links].map(([studentId, token]) => ({ studentId, token })) });
+    }
     // Le journal est inaltérable : on y note l'identifiant de l'élève, jamais son nom ni son adresse.
     const studentId = uuid(body.studentId);
-    if (action === "org-student-password") {
-      const student = await resetStudentPassword(id, studentId);
-      await audit("org.student_password", studentId);
-      return json(res, 200, { student });
+    if (action === "org-student-update") {
+      await db("org_update_student", { p_org: id, p_user: studentId, p_first: text(body.firstName, 80), p_last: text(body.lastName, 80), p_group: text(body.group, 80) });
+      await audit("org.student_update", studentId);
+      return json(res, 200, { ok: true });
+    }
+    if (action === "org-student-delete") {
+      await managedStudent(id, studentId);
+      await authAdmin("DELETE", `/${studentId}`);
+      await audit("org.student_delete", studentId);
+      return json(res, 200, { ok: true });
     }
     await db("org_remove_student", { p_org: id, p_user: studentId });
     await audit("org.student_remove", studentId);

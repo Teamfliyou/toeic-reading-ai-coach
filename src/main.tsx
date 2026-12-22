@@ -1,3 +1,5 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
+import "./lib/activation"; // en premier : retire le jeton de l'adresse avant tout le reste
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./App";
