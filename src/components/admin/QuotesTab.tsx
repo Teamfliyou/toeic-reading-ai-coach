@@ -115,7 +115,7 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
   const alert = error && <p role="alert" className="lexora-notice adm-flush">{error}</p>;
   if (!quotes || !settings || !limits || !pricing) return alert || <p className="lexora-muted" role="status">Chargement des devis…</p>;
 
-  if (edit) return <QuoteEditor initial={edit.data} offer={edit.offer ?? null} organizationId={edit.organizationId} quoteId={edit.id} settings={settings} organizations={organizations} limits={limits} request={edit.request}
+  if (edit) return <QuoteEditor initial={edit.data} offer={edit.offer ?? null} orgCents={edit.request ? pricing.orgCents : 0} organizationId={edit.organizationId} quoteId={edit.id} settings={settings} organizations={organizations} limits={limits} request={edit.request}
     onCancel={() => setEdit(null)} onSaved={async (id, warning, token) => {
       const request = edit.request;
       await load();
@@ -168,7 +168,7 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
           {stages.map(([id, label, n]) => <button key={id} type="button" className="adm-btn" aria-pressed={shown === id} onClick={() => setStage(id)}>{label} ({n})</button>)}
         </div>
         {shown === "requests" ? (requestsError ? <p role="alert" className="lexora-notice adm-flush">{requestsError}</p>
-          : <QuoteRequests requests={requests} busy={busy} onAdd={addRequest} onStatus={requestStatus} onDelete={removeRequest}
+          : <QuoteRequests requests={requests} orgCents={pricing.orgCents} busy={busy} onAdd={addRequest} onStatus={requestStatus} onDelete={removeRequest}
             onAccept={acceptRequest} onRefuse={refuseRequest} onLink={linkRequest} onOpen={(id) => { setNotice(""); setOpen(id); }} onQuote={quoteRequest} />)
         : <section className="lexora-card" aria-label="Liste des devis">
           {listed.length === 0 && <p className="lexora-muted adm-flush">Aucun devis à cette étape.</p>}

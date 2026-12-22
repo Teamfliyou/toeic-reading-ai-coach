@@ -1,6 +1,7 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/AuthContext";
+import { usePricing } from "@/lib/usePricing";
 import "@/pages/lexora.css";
 
 type Mode = "signin" | "signup" | "reset" | "newpassword";
@@ -22,6 +23,9 @@ export default function AuthGate({ signup = false }: { signup?: boolean }) {
   const [error, setError] = useState<string | null>(linkError);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const { pricing, failed } = usePricing();
+  const closed = mode === "signup" && !pricing?.soloOpen;
+
   const switchMode = (next: Mode) => {
     if (mode === "newpassword") cancelRecovery();
     setMode(next);
@@ -31,7 +35,7 @@ export default function AuthGate({ signup = false }: { signup?: boolean }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy) return;
+    if (busy || closed) return;
     setError(null);
     setNotice(null);
     if (mode !== "newpassword" && !/^\S+@\S+\.\S+$/.test(email.trim())) {
@@ -83,6 +87,8 @@ export default function AuthGate({ signup = false }: { signup?: boolean }) {
             ? "Indiquez votre adresse : nous vous envoyons un lien pour choisir un nouveau mot de passe."
             : mode === "newpassword"
             ? "Choisissez le mot de passe que vous utiliserez désormais pour vous connecter."
+            : closed
+            ? (pricing || failed ? "Ce n'est pas possible pour l'instant : les inscriptions des particuliers ne sont pas encore ouvertes. Si votre établissement utilise Lernoviq, demandez-lui votre lien d'accès." : "Chargement…")
             : mode === "signup"
             ? "Créez votre compte pour retrouver vos progrès, vos erreurs et votre coach personnel."
             : window.location.hash.startsWith("#/ecole")
@@ -90,7 +96,7 @@ export default function AuthGate({ signup = false }: { signup?: boolean }) {
             : "Connectez-vous pour retrouver vos progrès, vos erreurs et votre coach personnel sur tous vos appareils."}
         </p>
 
-        <form className="lexora-card" onSubmit={submit} style={{ display: "grid", gap: 14, marginTop: 18 }} noValidate>
+        {!closed && <form className="lexora-card" onSubmit={submit} style={{ display: "grid", gap: 14, marginTop: 18 }} noValidate>
           {mode !== "newpassword" && <label className="lexora-muted" htmlFor="gate-email">Adresse e-mail
             <input id="gate-email" className="lexora-admin-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
               autoComplete="email" spellCheck={false} placeholder="vous@exemple.com" required />
@@ -112,7 +118,7 @@ export default function AuthGate({ signup = false }: { signup?: boolean }) {
           {error && <p role="alert" className="lexora-notice" style={{ margin: 0 }}>{error}</p>}
           {notice && <p role="status" className="lexora-subtle" style={{ margin: 0, color: "#1B6B3A" }}>{notice}</p>}
           <button className="lexora-primary" type="submit" disabled={busy}>{busy ? "Veuillez patienter…" : action}</button>
-        </form>
+        </form>}
 
         <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 18, fontSize: 14 }}>
           {mode !== "signin" && <button type="button" className="lexora-smalllink" onClick={() => switchMode("signin")} style={linkButton}>J'ai déjà un compte</button>}

@@ -1,12 +1,12 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Site public et espace école : tarifs, demande de devis, suivi et actions du responsable.
 import { createContext, useContext } from "react";
-import { quoteTotals, type Company } from "./quotes";
+import { isServiceFee, quoteTotals, type Company } from "./quotes";
 import { getAccessToken } from "./supabaseAuth";
 
 export interface Level { priceCents: number; explanations: number; daily: number }
 export interface Pricing {
-  soloCents: number; soloNote: string; defaultCents: number; levels: Level[];
+  soloCents: number; soloNote: string; soloOpen: boolean; orgCents: number; defaultCents: number; levels: Level[];
   commitments: { months: number; pct: number }[]; vatPct: number; vatNote: string;
 }
 export type Kind = "" | "school" | "administration" | "company" | "other";
@@ -28,11 +28,11 @@ export interface School {
 }
 export interface SchoolAccess { suspended: boolean; schools: School[] }
 
-/** Totaux d'une simulation ou d'un devis, avec le montant par mois. */
+/** Totaux d'une simulation ou d'un devis, avec le montant par mois (frais de service compris, autres lignes ajoutées exclues). */
 export function priceSummary(q: { unitCents: number; students: number; months: number; discountPct: number; vatPct: number; extras?: PublicQuote["extras"] }) {
   const base = { students: q.students, months: q.months, limitCents: q.unitCents, feeCents: 0, discountPct: q.discountPct, vatPct: q.vatPct };
   const all = quoteTotals({ ...base, extras: q.extras ?? [] });
-  const access = quoteTotals({ ...base, extras: [] });
+  const access = quoteTotals({ ...base, extras: (q.extras ?? []).filter((e) => isServiceFee(e, q.months)) });
   return { ...all, monthlyNet: Math.round(access.net / q.months), studentNet: Math.round((q.unitCents * (100 - q.discountPct)) / 100) };
 }
 

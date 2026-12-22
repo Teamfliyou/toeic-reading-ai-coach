@@ -10,11 +10,11 @@ import { handleBillingAction, isBillingAction } from "../server/quotes.mjs";
 import { handleOrgAction } from "../server/organizations.mjs";
 import { handleQuoteRequest } from "../server/quote-requests.mjs";
 import { handleSchool } from "../server/school.mjs";
-import { levelFor, parsePricing, resetPricingCache } from "../server/pricing.mjs";
+import { levelFor, parsePricing, resetPricingCache, serviceFee } from "../server/pricing.mjs";
 import { resetRateLimit } from "../server/rate-limit.mjs";
 import { resetLimitsCache } from "../server/limits.mjs";
 import { reserve } from "../server/quota.mjs";
-import { canAccept, offerFor, requestStep } from "../src/lib/quotes.ts";
+import { canAccept, offerFor, quoteTotals, requestStep, serviceFee as shownFee } from "../src/lib/quotes.ts";
 
 const originalFetch = globalThis.fetch;
 const read = (name) => readFileSync(new URL(`../supabase/${name}`, import.meta.url), "utf8");
@@ -99,14 +99,14 @@ async function openSchool(over = {}) {
 test("tarifs : publics sans la part de l'IA, réglables par l'administration seulement", async () => {
   const { status, data } = await http(handleQuoteRequest, "/api/quote-request", null, { method: "GET", origin: undefined });
   assert.equal(status, 200);
-  assert.deepEqual([data.soloCents, data.levels[0].priceCents, data.levels.at(-1).priceCents], [1000, 500, 2000]);
+  assert.deepEqual([data.soloCents, data.soloOpen, data.orgCents, data.levels[0].priceCents, data.levels.at(-1).priceCents], [1000, false, 1000, 100, 2000]);
   assert.ok(!/aiPct|limitCents|feeCents/.test(JSON.stringify(data)));
   assert.ok(data.levels.every((l, i) => !i || l.explanations >= data.levels[i - 1].explanations));
   const pricing = (await admin("quotes")).data.pricing;
   assert.equal((await admin("pricing-save", pricing, "editor")).status, 403);
   assert.equal((await admin("pricing-save", { ...pricing, soloCents: 1200, commitments: [{ months: 12, pct: 10 }] })).status, 200);
   assert.equal((await http(handleQuoteRequest, "/", null, { method: "GET" })).data.soloCents, 1200);
-  for (const bad of [{ minCents: 3000 }, { aiPct: 101 }, { commitments: [] }, { commitments: [{ months: 3, pct: 0 }, { months: 3, pct: 5 }] }, { defaultCents: 1050 }]) assert.throws(() => parsePricing({ ...pricing, ...bad }), Error, JSON.stringify(bad));
+  for (const bad of [{ minCents: 3000 }, { aiPct: 101 }, { orgCents: -1 }, { commitments: [] }, { commitments: [{ months: 3, pct: 0 }, { months: 3, pct: 5 }] }, { defaultCents: 1050 }]) assert.throws(() => parsePricing({ ...pricing, ...bad }), Error, JSON.stringify(bad));
   const level = levelFor(1000, 10, 0.001), offer = offerFor(1000, 10, 0.001);
   assert.deepEqual([level.limitCents, level.feeCents, level.daily], [offer.limitCents, offer.feeCents, offer.daily]);
 });
@@ -126,6 +126,11 @@ test("accepter : devis au prix simulé, puis espace ouvert avec ses places et se
   for (const link of [token, accepted.data.token]) {
     const { data } = await site("track", { token: link });
     assert.deepEqual([data.state, data.quote.unitCents, data.quote.discountPct, data.hasAccount], ["proposal", 1000, 20, false]);
+    assert.deepEqual(data.quote.extras, serviceFee(1000, 10));
+    assert.deepEqual(serviceFee(1000, 10), shownFee(1000, 10));
+    // (2 élèves × 10 € + 10 €) × 10 mois − 20 %
+    const totals = quoteTotals({ students: 2, months: 10, limitCents: data.quote.unitCents, feeCents: 0, extras: data.quote.extras, discountPct: 20, vatPct: 0 });
+    assert.equal(totals.net, 24000);
     assert.ok(!/limitCents|feeCents/.test(JSON.stringify(data)));
   }
   assert.equal((await site("access", { token, password: "motdepasse-test" })).status, 400);

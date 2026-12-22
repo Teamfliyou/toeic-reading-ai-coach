@@ -2,7 +2,8 @@
 // Tarifs affichés sur le site et simulation de devis : réglés dans Admin > Devis > Tarifs du site.
 //
 // L'école choisit un prix par élève et par mois. Une part de ce prix (`aiPct`) devient le budget IA de
-// l'élève, le reste les frais de service. Cette répartition n'est jamais envoyée au site public.
+// l'élève, le reste revient au site. Cette répartition n'est jamais envoyée au site public.
+// S'y ajoutent des frais de service fixes par établissement et par mois (`orgCents`).
 import { rpc } from "./bank/db.mjs";
 import { getAiSettings } from "./ai-settings.mjs";
 import { actionCosts, db, getLimits } from "./limits.mjs";
@@ -11,8 +12,8 @@ import { currentMonth } from "./quota.mjs";
 const STEP = 100;
 const TTL_MS = 60_000;
 export const DEFAULT_PRICING = {
-  soloCents: 1000, soloNote: "Aucun paiement n'est demandé pour l'instant.",
-  minCents: 500, maxCents: 2000, defaultCents: 1000, aiPct: 10,
+  soloCents: 1000, soloNote: "Aucun paiement n'est demandé pour l'instant.", soloOpen: false,
+  orgCents: 1000, minCents: 100, maxCents: 2000, defaultCents: 100, aiPct: 10,
   commitments: [3, 6, 10, 12, 24].map((months) => ({ months, pct: 0 })),
 };
 let cached = null;
@@ -36,6 +37,8 @@ export function parsePricing(input) {
   const out = {
     soloCents: whole(p.soloCents, "Prix pour un particulier", 0, 100_000),
     soloNote: typeof p.soloNote === "string" ? p.soloNote.replace(/\s+/g, " ").trim().slice(0, 200) : "",
+    soloOpen: p.soloOpen === true,
+    orgCents: whole(p.orgCents, "Frais de service par établissement", 0, 100_000),
     minCents: euros(p.minCents, "Prix minimum"), maxCents: euros(p.maxCents, "Prix maximum"), defaultCents: euros(p.defaultCents, "Prix conseillé"),
     aiPct: whole(p.aiPct, "Part réservée à l'IA (0 à 100 %)", 0, 100),
     commitments: list.map((c) => {
@@ -87,10 +90,13 @@ export async function publicPricing({ vatPct, vatNote }) {
     const { priceCents, explanations, daily } = levelFor(cents, p.aiPct, cost);
     levels.push({ priceCents, explanations, daily });
   }
-  const value = { soloCents: p.soloCents, soloNote: p.soloNote, defaultCents: p.defaultCents, levels, commitments: p.commitments, vatPct, vatNote };
+  const value = { soloCents: p.soloCents, soloNote: p.soloNote, soloOpen: p.soloOpen, orgCents: p.orgCents, defaultCents: p.defaultCents, levels, commitments: p.commitments, vatPct, vatNote };
   cached = { at: Date.now(), value };
   return value;
 }
+
+/** Frais de service de l'établissement, en ligne du devis (même intitulé dans src/lib/quotes.ts). */
+export const serviceFee = (orgCents, months) => (orgCents > 0 ? [{ label: "Frais de service, par mois", quantity: months, unitCents: orgCents }] : []);
 
 /** Texte de l'offre inscrit sur le devis créé en acceptant une demande. */
 export const levelText = ({ explanations, daily }) => `Accès illimité aux exercices, examens blancs, révisions, vocabulaire et suivi des progrès.\n${

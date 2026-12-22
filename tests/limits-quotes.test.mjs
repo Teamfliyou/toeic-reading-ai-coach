@@ -172,7 +172,7 @@ test("demandes : du site au devis, puis de nouveau à traiter si le brouillon es
 });
 
 test("formulaire public : saisies refusées, robots, autre site et abus", async () => {
-  for (const bad of [{ client: "" }, { email: "" }, { email: "x" }, { students: "" }, { students: "0" }, { months: "99" }, { months: "7" }, { contact: "" }, { priceCents: null }, { priceCents: 100 }, { priceCents: 1050 }]) assert.equal((await publicRequest({ ...demand, ...bad })).status, 400, JSON.stringify(bad));
+  for (const bad of [{ client: "" }, { email: "" }, { email: "x" }, { students: "" }, { students: "0" }, { months: "99" }, { months: "7" }, { contact: "" }, { priceCents: null }, { priceCents: 0 }, { priceCents: 1050 }]) assert.equal((await publicRequest({ ...demand, ...bad })).status, 400, JSON.stringify(bad));
   assert.equal((await publicRequest(demand, { origin: "https://autre.fr" })).status, 403);
   assert.equal((await publicRequest({ ...demand, website: "spam" })).status, 201);
   assert.equal((await requests()).length, 0);
