@@ -23,7 +23,8 @@ import { lshBands, passageHash, passageText, questionHash, similarWithin, simila
 import { addUsage } from "../deepseek-config.mjs";
 import { chat, providerConfigured, PROVIDERS } from "../ai-provider.mjs";
 import { getAiSettings } from "../ai-settings.mjs";
-import { budgetLimits, currentMonth, finalize, quotaConfigured, release, reserve } from "../quota.mjs";
+import { currentMonth, finalize, quotaConfigured, release, reserve } from "../quota.mjs";
+import { siteBudget } from "../limits.mjs";
 
 /** À incrémenter à chaque modification des prompts (traçabilité : « version de création »). */
 export const GENERATION_VERSION = "gen-2026-10-25.1";
@@ -441,7 +442,7 @@ export async function processNext({ jobId = null, worker = "web", deadline = Dat
   // 1) Budget : même plafond mensuel que les explications. Une réservation à la fois par job.
   let eventId = null;
   if (quotaConfigured()) {
-    const { limitUsd, suspendUsd } = budgetLimits();
+    const { limitUsd, suspendUsd } = await siteBudget();
     const r = await reserve({ actor: `gen:${job.id}`, dailyLimit: 0, perMinute: 0, windowSeconds: 60, estimatedUsd: estimate, limitUsd, suspendUsd, month: currentMonth() });
     if (!r.ok) {
       await rpc("gen_release_batch", { p_batch: batch.id, p_token: token });
@@ -544,7 +545,7 @@ export async function runDue({ budgetMs = 45_000, worker = "cron" } = {}) {
 /** Budget restant ce mois-ci (null si les tables de budget n'existent pas encore). */
 async function remainingBudgetUsd() {
   try {
-    const { limitUsd } = budgetLimits();
+    const { limitUsd } = await siteBudget();
     const spent = await rpc("gen_budget_spent", { p_month: currentMonth() });
     return spent === null ? null : limitUsd - Number(spent);
   } catch {

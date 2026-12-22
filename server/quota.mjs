@@ -43,12 +43,15 @@ export function currentMonth(now = new Date()) {
   return now.toISOString().slice(0, 7);
 }
 
+/** Taux de conversion : euros pour un dollar. */
+export const eurPerUsd = (env = process.env) => Number(env.AI_USD_EUR_RATE) || 0.93;
+
 /**
  * Budget mensuel exprimé en USD (DeepSeek facture en dollars) à partir des
  * variables en euros, via un taux de conversion configurable.
  */
 export function budgetLimits(env = process.env) {
-  const rate = Number(env.AI_USD_EUR_RATE) || 0.93; // 1 USD ≈ 0,93 €
+  const rate = eurPerUsd(env);
   const limitEur = Number(env.AI_MONTHLY_LIMIT_EUR) || 10;
   const suspendEur = Number(env.AI_MONTHLY_SUSPEND_EUR) || 8;
   const toUsd = (eur) => Number((eur / rate).toFixed(4));
@@ -62,6 +65,7 @@ export function budgetLimits(env = process.env) {
  * Réserve atomiquement une explication : vérifie le quota quotidien, le débit
  * par minute, l'unicité en vol et le budget mensuel, puis enregistre la
  * réservation. Renvoie `{ ok:true, eventId }` ou `{ ok:false, reason }`.
+ * Avec `student: { id, defaultCents }`, la limite mensuelle en euros de l'élève est aussi vérifiée.
  */
 export async function reserve({
   actor,
@@ -72,9 +76,11 @@ export async function reserve({
   limitUsd,
   suspendUsd,
   month,
+  student = null,
 }) {
   if (!quotaConfigured()) return { ok: true, eventId: null, skipped: true };
-  const result = await rpc("ai_reserve_explain", {
+  const result = await rpc(student ? "ai_reserve_explain_student" : "ai_reserve_explain", {
+    ...(student ? { p_user: student.id, p_default_cents: student.defaultCents, p_eur_per_usd: eurPerUsd() } : {}),
     p_actor: actor,
     p_daily_limit: dailyLimit,
     p_per_minute: perMinute,

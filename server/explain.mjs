@@ -8,7 +8,8 @@ import { chat, cacheModelId, providerConfigured, effectiveLimits, PROVIDERS } fr
 import { getAiSettings } from "./ai-settings.mjs";
 import { parseExplanation } from "./explanation-schema.mjs";
 import { storeConfigured, getCachedExplanation, saveExplanation, touchExplanation } from "./store.mjs";
-import { quotaConfigured, reserve, finalize, release, currentMonth, budgetLimits } from "./quota.mjs";
+import { quotaConfigured, reserve, finalize, release, currentMonth } from "./quota.mjs";
+import { getLimits, siteBudget } from "./limits.mjs";
 import { authConfigured, currentAiUser } from "./auth.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -371,7 +372,7 @@ export async function handleAiEndpoint(req, res, spec) {
 
     // Réservation atomique du quota et du budget.
     if (quotaConfigured()) {
-      const { limitUsd, suspendUsd } = budgetLimits();
+      const { limitUsd, suspendUsd } = await siteBudget();
       let reservation;
       try {
         reservation = await reserve({
@@ -389,6 +390,7 @@ export async function handleAiEndpoint(req, res, spec) {
           limitUsd,
           suspendUsd,
           month: currentMonth(),
+          student: aiUser ? { id: aiUser.id, defaultCents: (await getLimits()).defaultCents } : null,
         });
       } catch {
         // Échec de la réservation (migration absente, Supabase indisponible) :
@@ -408,6 +410,8 @@ export async function handleAiEndpoint(req, res, spec) {
             "Trop de requêtes vers le coach IA. Merci de patienter quelques instants.",
           budget:
             "Le budget mensuel d'explications IA est atteint ; les exercices restent accessibles.",
+          student_budget:
+            "Vous avez utilisé tout votre budget IA du mois. Il se renouvelle le 1er du mois prochain ; les exercices restent accessibles.",
           in_flight: "Une explication est déjà en cours pour ce compte.",
           unavailable: "Service d'explications IA temporairement indisponible.",
         };

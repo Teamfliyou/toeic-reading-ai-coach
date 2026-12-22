@@ -41,6 +41,13 @@ export const AUDIT_ACTIONS = [
   "org.payment_save",
   "org.payment_delete",
   "org.student_remove",
+  "org.limits",
+  "org.student_limit",
+  "limits.settings",
+  "quote.settings",
+  "quote.save",
+  "quote.status",
+  "quote.delete",
 ];
 
 function config() {
