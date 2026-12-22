@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import type { Passage } from "@/lib/types";
 
 const KIND_LABELS: Record<string, string> = {

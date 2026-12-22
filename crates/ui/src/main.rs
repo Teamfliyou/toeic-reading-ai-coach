@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Interface Lernoviq en Rust (Dioxus/WASM). La logique métier vient de `lernoviq-core`.
 
 mod ai;

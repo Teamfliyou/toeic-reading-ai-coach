@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // En-têtes de sécurité HTTP, partagés entre Express (server.mjs) et Vercel
 // (vercel.json, qui doit rester identique : voir tests/security-headers.test.mjs).
 //

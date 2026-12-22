@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Contrôles de qualité des questions (import, génération IA, édition manuelle).
 //
 // Une question qui passe la validation du schéma n'est PAS pour autant pédagogiquement

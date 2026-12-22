@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Listening Partie 2 : tirage depuis la bibliothèque centralisée (Supabase) avec repli sur
 // data/listening.json. Tant que la table est vide, absente ou inaccessible, le comportement
 // actuel (les 12 exercices du fichier, dans l'ordre) est conservé.

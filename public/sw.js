@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 /* Service worker de Lernoviq : fonctionnement hors ligne des exercices.
  *
  * - Coquille de l'application et ressources statiques : mises en cache (les

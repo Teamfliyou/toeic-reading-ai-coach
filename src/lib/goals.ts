@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Objectif et plan d'étude : date d'examen, score visé, objectif quotidien, série.
 // Logique pure et testée (tests/goals.test.mjs).
 import { dayKey } from "./stats.ts";

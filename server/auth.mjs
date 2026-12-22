@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Vérification des jetons Supabase Auth (authentification gratuite).
 //
 // Aucune dépendance externe : on interroge `GET /auth/v1/user`, Supabase

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Normalisation, empreintes et similarité des questions.
 //
 // Les empreintes (`questionHash`, `passageHash`) reproduisent EXACTEMENT les fonctions SQL

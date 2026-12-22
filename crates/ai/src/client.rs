@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Client HTTP DeepSeek avec validation de la réponse, un retry contrôlé et suivi du coût.
 //! Port de `explainMistake` (`server/explain.mjs`).
 

@@ -108,3 +108,7 @@ Compile l'application dans `dist-demo/`, charge la vraie migration dans PGlite e
 ## 10. Déploiement
 
 Voir la section « Banque d'exercices » du README (variables, ordre des migrations, vérifications, tâche planifiée facultative).
+
+---
+
+*Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.*

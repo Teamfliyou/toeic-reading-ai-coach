@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Tests d'intégration de `/api/explain` : serveur réel sur un port local, faux DeepSeek,
 //! faux backend. Ils vérifient surtout les garanties de sécurité (budget, quotas, origine, débit).
 

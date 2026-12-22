@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Mots de passe : scrypt (N=16384, r=8, p=1, 64 octets), sel hexadécimal utilisé comme texte,
 //! exactement comme `scryptSync(password, salt, 64)` de Node : les hachages existants restent valides.
 

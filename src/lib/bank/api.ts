@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Appels à /api/admin pour la banque d'exercices (cookie de session HttpOnly, même origine).
 
 export class AdminApiError extends Error {

@@ -1,4 +1,5 @@
 [package]
+authors.workspace = true
 name = "lernoviq-bank"
 version.workspace = true
 edition.workspace = true

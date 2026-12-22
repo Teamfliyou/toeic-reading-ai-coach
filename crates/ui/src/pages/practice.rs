@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Entraînement (parties 5, 6 et 7) et révision. Port de `Practice.tsx`, `PracticeClient.tsx`,
 //! `Part6Inline.tsx` et `InlineSelect.tsx`.
 

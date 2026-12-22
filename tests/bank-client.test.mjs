@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Lecture des fichiers d'import dans le navigateur (CSV, XLSX, JSON), modèle téléchargeable
 // et protections contre les fichiers malveillants.
 import test from "node:test";

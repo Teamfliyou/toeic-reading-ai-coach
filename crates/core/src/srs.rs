@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Répétition espacée de type Leitner (boîtes 1 à 5). Port de `src/lib/srs.ts`.
 
 use chrono::{DateTime, Duration, Utc};

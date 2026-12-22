@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Analyse des erreurs de l'élève : regroupement par type de piège, détection des
 // erreurs récurrentes et choix des réponses fausses à confier au professeur IA.
 // Logique pure (aucun accès au stockage) pour rester testable.

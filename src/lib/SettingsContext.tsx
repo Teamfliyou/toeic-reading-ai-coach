@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 
 /** Ancienne clé DeepSeek personnelle : l'IA est désormais choisie par l'administrateur. */

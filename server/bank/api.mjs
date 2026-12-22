@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Routage des actions « bank-* » de /api/admin (bibliothèque, importation, génération).
 // L'authentification, la vérification d'origine et le journal d'audit sont ceux de admin.mjs ;
 // ce module ajoute les rôles (admin / éditeur), la taille maximale des requêtes et le

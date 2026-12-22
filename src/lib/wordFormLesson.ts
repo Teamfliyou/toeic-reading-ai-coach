@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Leçon « Word families — Les familles de mots » (TOEIC partie 5).
 
 export type SuffixTable = { head: [string, string]; rows: [string, string][] };

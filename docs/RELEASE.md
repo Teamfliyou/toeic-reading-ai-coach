@@ -30,3 +30,7 @@ Les builds de pull request produisent uniquement un artifact de développement, 
 ## Limites connues
 - L'installateur n'est pas signé Authenticode : Windows SmartScreen peut avertir tant qu'aucun certificat de signature de code n'est configuré.
 - La transition entre deux versions réelles n'a pas encore été testée (il faut publier deux tags).
+
+---
+
+*Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.*

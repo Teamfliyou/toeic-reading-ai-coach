@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Examen blanc Reading (100 questions, 75 minutes). Port de `Exam.tsx`.
 //! Composition, chronomètre, correction et score viennent de `lernoviq-core`.
 

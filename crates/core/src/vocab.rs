@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Carnet de vocabulaire révisé avec les boîtes Leitner de `srs`. Port de `src/lib/vocab.ts`.
 
 use crate::srs::{apply_answer, is_due, AnswerEvent, ReviewCard};

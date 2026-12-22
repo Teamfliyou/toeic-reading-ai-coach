@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Migration des données : ajoute `category` et `tags` aux questions existantes
 // de data/questions.json. Idempotent : relançable sans effet de bord.
 // Usage : node scripts/tag-questions.mjs   (puis npm run seed:generate)

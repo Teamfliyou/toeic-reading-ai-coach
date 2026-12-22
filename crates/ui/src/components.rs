@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Composants partagés : navigation, document, progression, score, explication du coach,
 //! signalement, carnet de mots, paramètres. Les classes CSS sont celles de l'ancienne interface
 //! (liquid glass), reprises à l'identique dans `assets/app.css`.

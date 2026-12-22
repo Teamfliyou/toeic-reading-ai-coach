@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Fournisseur d'IA unique, choisi par l'administrateur pour tous les utilisateurs.
 //
 // Le catalogue décrit les fournisseurs gérés ; les clés API restent dans les

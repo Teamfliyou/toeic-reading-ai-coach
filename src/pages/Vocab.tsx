@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useEffect, useMemo, useState } from "react";
 import TopNav from "@/components/TopNav";
 import { DATA_EVENT } from "@/lib/tracker";

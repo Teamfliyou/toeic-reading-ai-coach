@@ -5,6 +5,7 @@ members = ["crates/models", "crates/core", "crates/bank", "crates/database", "cr
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+authors = ["Zayd Fliyou"]
 license = "MIT"
 repository = "https://github.com/Teamfliyou/toeic-reading-ai-coach"
 

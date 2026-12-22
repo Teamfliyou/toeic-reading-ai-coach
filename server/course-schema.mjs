@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Validation de la réponse JSON du professeur IA pour un cours dédié.
 // Même principe que explanation-schema.mjs : jamais de JSON.parse brut, textes bornés.
 

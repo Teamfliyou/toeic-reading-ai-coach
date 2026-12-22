@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Lecture et écriture de classeurs XLSX, sans dépendance lourde (fflate pour le ZIP).
 //
 // Lecture prudente : seules les parties utiles du classeur sont décompressées, la taille

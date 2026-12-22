@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Constantes DeepSeek centralisées : modèle, prix de référence et version de
 // prompt. Une seule source de vérité évite les divergences entre modules.
 //

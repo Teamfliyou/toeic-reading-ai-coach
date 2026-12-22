@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Listening centralisé (Partie 2 aujourd'hui) : validation et importation en masse.
 // Les enregistrements audio ne sont JAMAIS fabriqués ici : une piste n'existe que si une URL
 // d'enregistrement (ou de synthèse vocale produite hors de l'application) est fournie.

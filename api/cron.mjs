@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Tâche planifiée facultative : fait avancer les générations en attente sans navigateur ouvert.
 // Vercel appelle cette route avec « Authorization: Bearer <CRON_SECRET> » lorsque la variable
 // CRON_SECRET est définie. Sans CRON_SECRET, la route répond 404 (désactivée).

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Banque de questions embarquée (`data/questions.json`, `data/categories.json`) : fonctionne
 //! entièrement hors ligne. Port de `pickLocal` (`src/lib/bank/practice.ts`).
 //! La banque Supabase (plusieurs milliers de questions) n'est pas encore branchée.

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Listening centralisé : migration SQL, import en masse, tirage, repli sur le JSON actuel.
 import test, { before } from "node:test";
 import assert from "node:assert/strict";

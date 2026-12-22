@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Sécurité : mots de passe (scrypt), sessions signées, TOTP (RFC 6238) et limitation de débit.
 //! Port de `server/admin-users.mjs`, `server/totp.mjs` et `server/rate-limit.mjs`.
 //! Les formats sont compatibles avec les comptes et cookies existants.

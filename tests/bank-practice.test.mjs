@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Chargement paginé côté élève, repli JSON, examen Reading complet de 100 questions
 // (composition pure + de bout en bout sur la vraie base PGlite).
 import test, { before } from "node:test";

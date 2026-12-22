@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // TOTP (RFC 6238) : brique prête pour la MFA de l'administration. Pas encore
 // branchée sur la connexion (voir docs/admin-mfa.md) : aucune MFA n'est imposée.
 

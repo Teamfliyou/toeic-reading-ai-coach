@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Sécurité de l'administration et bibliothèque : authentification, rôles, taille des requêtes,
 // masquage des erreurs, édition, publication, suppression contrôlée (SQL réel dans PGlite).
 import test, { before, after } from "node:test";

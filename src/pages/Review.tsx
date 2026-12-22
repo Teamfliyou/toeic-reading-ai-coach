@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useEffect, useMemo, useRef, useState } from "react";
 import TopNav from "@/components/TopNav";
 import type { Passage, Question } from "@/lib/types";

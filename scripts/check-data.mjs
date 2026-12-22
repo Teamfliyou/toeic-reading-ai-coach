@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Valide data/questions.json (schéma, cohérence des parties 5/6/7) et vérifie
 // que supabase/seed.sql en est bien la copie à jour. Usage : npm run check:data
 import { readFileSync } from "node:fs";

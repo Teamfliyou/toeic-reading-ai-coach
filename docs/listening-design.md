@@ -115,3 +115,7 @@ Implémentée dans `supabase/listening_bank.sql` (tables `listening_items` et `l
 - Choix de la source des voix et vérification des droits.
 - Seuil de qualité acceptable pour la synthèse vocale du navigateur (varie selon l'appareil et le système).
 - Faut-il rendre l'écoute unique optionnelle (mode « entraînement » avec rejeu) pour les débutants ?
+
+---
+
+*Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.*

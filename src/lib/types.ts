@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 export type Part = 5 | 6 | 7;
 
 export type OptionKey = "A" | "B" | "C" | "D";

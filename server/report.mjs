@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Signalement d'une question erronée (anonyme ou connecté).
 //
 // Écriture avec la clé service_role uniquement (table sans accès public). L'IP

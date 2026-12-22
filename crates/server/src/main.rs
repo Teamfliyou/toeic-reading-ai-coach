@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 use lernoviq_server::{router, AppState, Backend, Config, NoBackend, SupabaseBackend};
 use std::net::SocketAddr;
 use std::sync::Arc;

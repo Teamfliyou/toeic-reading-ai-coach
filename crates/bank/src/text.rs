@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Normalisation, empreintes et similarité des questions. Port de `server/bank/text.mjs`.
 //!
 //! Les empreintes reproduisent EXACTEMENT les fonctions SQL `bank_question_hash` /

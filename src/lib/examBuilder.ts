@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Composition d'un examen Reading complet : 100 questions, 75 minutes.
 //   Partie 5 : 30 questions · Partie 6 : 16 questions (4 documents de 4 trous) ·
 //   Partie 7 : 54 questions (ensembles de documents cohérents, de 2 à 5 questions).

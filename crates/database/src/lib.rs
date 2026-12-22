@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Persistance locale SQLite (SQLx) : migrations versionnées, tentatives, cartes de révision,
 //! vocabulaire, objectifs, historique d'examens et paramètres.
 //!

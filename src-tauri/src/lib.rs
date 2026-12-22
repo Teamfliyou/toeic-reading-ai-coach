@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Intégration Tauri 2 : base SQLite locale, appels au serveur Lernoviq, mises à jour signées.
 //!
 //! La logique métier est dans les crates `lernoviq-*` ; ce fichier ne fait que relier la

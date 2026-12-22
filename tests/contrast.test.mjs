@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Contrastes WCAG AA (4,5:1 pour le texte courant) des couleurs de texte de la feuille
 // de style principale sur les fonds réellement utilisés.
 import test from "node:test";

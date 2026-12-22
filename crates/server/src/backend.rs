@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Accès aux services externes (Supabase) derrière un trait, pour pouvoir tester le serveur
 //! sans réseau. `SupabaseBackend` parle à PostgREST avec la clé `service_role` (côté serveur
 //! uniquement) ; sans Supabase configuré, `NoBackend` laisse l'application fonctionner en local.

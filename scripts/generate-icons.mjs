@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Génère les icônes PWA (PNG) sans dépendance : un carré bleu arrondi avec un « N »
 // blanc, dessiné par rastérisation avec suréchantillonnage (anti-crénelage).
 // Usage : node scripts/generate-icons.mjs  → écrit dans public/icons/

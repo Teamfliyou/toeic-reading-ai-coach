@@ -114,3 +114,7 @@ Statuts : ⬜ non commencée · 🟨 en cours · 🟦 implémentée · 🟩 test
 
 - `strip_blanks` (qualité de la banque) : l'expression régulière JS `(d{1,2})s*_{2,}` avait perdu ses antislashs (bug). Le Rust applique l'intention : `\(\d{1,2}\)\s*_{2,}`. À corriger aussi côté JS tant qu'il existe.
 - Tirage aléatoire de l'examen : le générateur est injectable, la séquence diffère de `Math.random`.
+
+---
+
+*Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.*

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Mesure d'audience respectueuse de la vie privée (Plausible), facultative.
 //
 // Désactivée tant que VITE_PLAUSIBLE_DOMAIN n'est pas défini. Plausible n'utilise

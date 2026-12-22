@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Jeu de questions embarqué (`data/questions.json`) : les questions du jeu local n'ont pas
 //! besoin de Supabase.
 

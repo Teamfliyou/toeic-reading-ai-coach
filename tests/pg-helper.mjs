@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Base Postgres locale (PGlite, WASM) pour tester réellement les migrations SQL et
 // les fonctions de la banque d'exercices. Aucun serveur ni réseau requis.
 import { PGlite } from "@electric-sql/pglite";

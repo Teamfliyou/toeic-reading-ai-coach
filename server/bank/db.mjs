@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Accès à la base Supabase pour la banque d'exercices (clé service_role, serveur uniquement).
 // Toutes les écritures passent par des fonctions SQL (RPC) transactionnelles.
 

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { getAccessToken } from "./supabaseAuth";
 
 /** En-têtes d'un appel au coach IA : le jeton de connexion de l'élève (l'IA est celle de l'administrateur). */

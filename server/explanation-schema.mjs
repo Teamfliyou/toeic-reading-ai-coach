@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Validation et nettoyage de la réponse JSON de DeepSeek.
 //
 // Le modèle peut renvoyer du JSON entouré de balises markdown, précédé d'un

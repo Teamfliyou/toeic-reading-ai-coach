@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Lecture à voix haute via la synthèse vocale du navigateur (Web Speech API).
 // Sert de source audio tant que de vrais enregistrements ne sont pas fournis.
 

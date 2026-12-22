@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Limitation de la connexion admin, distribuée via Supabase.
 //
 // Le compteur vit en base (fonctions `admin_login_attempt` / `admin_login_clear`,

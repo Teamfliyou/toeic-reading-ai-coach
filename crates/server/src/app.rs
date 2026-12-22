@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Routeur HTTP : `/api/health`, `/api/explain`, `/api/coach` et `/api/report`.
 //! Port de `handleAiEndpoint`, `handleExplain`, `handleCoach` (`server/explain.mjs`, `coach.mjs`)
 //! et `handleReport` (`server/report.mjs`) : contrôle d'origine, identité, débit, cache partagé,

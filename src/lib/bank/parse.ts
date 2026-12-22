@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Lecture d'un fichier d'import (CSV, XLSX ou JSON) dans le navigateur : le fichier n'est jamais
 // envoyé en une seule fois au serveur, seules des lignes validables par blocs le sont.
 
