@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Appels au coach IA. Ils passent par une commande native Tauri (reqwest) : pas de CORS, pas
 //! d'en-tête `Origin` du navigateur, et la clé personnelle ne transite que vers le serveur Lernoviq.
 

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Persistance et cache partagé des explications IA dans Supabase.
 //
 // Accès direct à l'API REST Supabase (PostgREST) via `fetch`, sans dépendance

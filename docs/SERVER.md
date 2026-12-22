@@ -31,3 +31,7 @@ cargo run -p lernoviq-server        # PORT=3000 par défaut
 
 ## Pas encore porté
 `/api/admin` (utilisateurs, audit, génération, import, MFA), `/api/cron` et la limite de connexion admin en base. Les briques de sécurité (scrypt, sessions, TOTP) sont dans `crates/security` ; le Node `server.mjs` reste la référence pour ces routes.
+
+---
+
+*Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.*

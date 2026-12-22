@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Question de relance au coach, posée après une explication.
 //
 // Même cadre que /api/explain (origine, identité, débit, quota, budget, IA

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Limiteur de débit à fenêtre glissante (en mémoire) et détermination fiable de l'IP cliente.
 //! Port de `server/rate-limit.mjs`. En mémoire = un seul processus : sur un déploiement
 //! multi-instances, les compteurs durables (quotas, tentatives de connexion) restent en base.

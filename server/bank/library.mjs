@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Bibliothèque d'administration : liste paginée, édition, statuts, suppression contrôlée,
 // doublons et statistiques. Toute écriture passe par une fonction SQL transactionnelle qui
 // consigne l'auteur et conserve l'historique des révisions.

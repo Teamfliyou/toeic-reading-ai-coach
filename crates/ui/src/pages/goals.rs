@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Objectif et plan d'étude. Port de `Goals.tsx`.
 
 use crate::bank::category_label;

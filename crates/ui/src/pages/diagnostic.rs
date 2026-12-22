@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Diagnostic initial (15 questions de partie 5). Port de `Diagnostic.tsx`.
 
 use crate::bank;

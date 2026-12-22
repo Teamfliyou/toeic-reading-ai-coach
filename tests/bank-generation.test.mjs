@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Génération massive par lots : plan, contrôles qualité de la réponse IA, file persistante,
 // échec et reprise, budget, protection contre une double exécution — avec un faux DeepSeek
 // et le vrai SQL (PGlite).

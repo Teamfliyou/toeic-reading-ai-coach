@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Importation massive : API serveur. Le fichier est lu par le navigateur, puis envoyé par
 // blocs de 200 lignes maximum ; chaque bloc est validé puis écrit dans UNE transaction
 // (fonction SQL `bank_import_commit`), de façon idempotente : un bloc rejoué après une

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Tests de la migration SQL de la banque sur un vrai Postgres (PGlite) :
 // statuts, RLS, doublons, historique, importation reprenable, file de génération,
 // tirage aléatoire paginé, publication et suppression contrôlée.

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Importation massive : association des colonnes, normalisation des lignes, validation,
 // regroupement par document et détection des doublons d'un lot. Fonctions PURES (aucun
 // accès réseau) : l'écriture en base est dans server/bank/service.mjs.

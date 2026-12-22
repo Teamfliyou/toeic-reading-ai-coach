@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Génération massive de questions avec DeepSeek : file persistante en base, lots de 20
 // questions maximum, traitée un lot à la fois par des requêtes courtes (compatible avec les
 // limites d'exécution de Vercel). Aucune boucle longue dans une requête HTTP :

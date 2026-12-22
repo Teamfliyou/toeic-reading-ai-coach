@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Contrôles de qualité des questions (import, génération IA, édition). Port de `server/bank/quality.mjs`.
 //!
 //! - ERREURS : la question est inutilisable → rejetée.

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Limiteur de débit à fenêtre glissante, en mémoire, sans dépendance.
 //
 // Objectif : freiner l'abus de l'endpoint /api/explain (consommation de la clé

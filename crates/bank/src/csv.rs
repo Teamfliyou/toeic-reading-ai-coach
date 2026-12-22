@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Lecture et écriture CSV (RFC 4180) : guillemets, retours à la ligne dans les cellules,
 //! BOM UTF-8 et détection du séparateur. Port de `src/lib/bank/csv.ts`.
 

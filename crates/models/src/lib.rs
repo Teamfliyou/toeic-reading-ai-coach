@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Modèles de données partagés (équivalent de `src/lib/types.ts`).
 //! Le JSON reste en camelCase pour rester compatible avec les données existantes.
 

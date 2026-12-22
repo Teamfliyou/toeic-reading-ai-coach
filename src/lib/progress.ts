@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import type { Part } from "./types";
 export type Session = { part: Part; correct: number; total: number; date: string };
 const STORAGE = "toeic_practice_history_v1";

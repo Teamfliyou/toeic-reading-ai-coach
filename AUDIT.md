@@ -255,3 +255,7 @@ Source : maquette « Application mobile » (12 écrans 390 × 844 : accueil, par
 | 28 | 🟡 | La barre est masquée sur la page Listening : à revoir si l'on veut la garder sous le lecteur audio. |
 | 29 | ⚪ | La maquette est un prototype statique (valeurs d'exemple : série de 12, score 385) ; les données affichées sont les vraies, pas celles de la maquette. |
 | 30 | ⚪ | Le seuil unique de 700 px est partagé avec le reste du CSS ; les tablettes (701–1024 px) gardent l'interface ordinateur. |
+
+---
+
+*Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.*

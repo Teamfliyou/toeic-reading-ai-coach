@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Chargement des exercices côté élève : JAMAIS toute la banque. Le navigateur demande à Supabase
 // une série limitée (tirage aléatoire indexé, filtres, questions inédites d'abord) et retombe sur
 // le jeu local data/questions.json si Supabase est inaccessible ou non migré.

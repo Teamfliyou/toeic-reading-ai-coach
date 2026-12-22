@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Répétition espacée de type Leitner (boîtes 1 à 5), logique pure et testable.
 //
 // - Une question ratée entre (ou retourne) en boîte 1 et est à revoir tout de suite.

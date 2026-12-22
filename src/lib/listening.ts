@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Contenu Listening (Part 2 : question-réponse). Voir docs/listening-design.md.
 import raw from "../../data/listening.json";
 import { supabaseUrl, supabasePublishableKey } from "./supabaseConfig";

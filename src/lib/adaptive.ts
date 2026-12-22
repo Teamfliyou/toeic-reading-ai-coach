@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Entraînement adaptatif : analyse de l'historique (bonnes réponses, vitesse, répétitions,
 // évolution, objectifs) et recommandations de séances. Logique PURE, testée dans
 // tests/adaptive.test.mjs. Les recommandations sont des suggestions : l'élève reste libre.

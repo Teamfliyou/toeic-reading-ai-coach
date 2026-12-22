@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Entraînement adaptatif : compétences pondérées par l'ancienneté, vitesse, tendance,
 // répétitions, difficulté progressive et recommandations de séances.
 import test from "node:test";

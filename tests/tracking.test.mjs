@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Tests de la logique pure du suivi : répétition espacée, historique, statistiques.
 // Les modules TypeScript sont importés directement (Node retire les types).
 import test from "node:test";

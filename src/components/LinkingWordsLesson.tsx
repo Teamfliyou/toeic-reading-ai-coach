@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { FILL_1, FILL_2, LINK_MCQ, LINK_SECTIONS } from "@/lib/linkingWordsLesson";
 import { FillExercise, McqSet, Table } from "./lessonParts";
 

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! État partagé de l'application : données d'apprentissage persistées (SQLite via Tauri,
 //! `localStorage` dans un navigateur) et réglages. Toute la logique vient de `lernoviq-core`.
 

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Cours dédiés générés par le professeur IA : appel au serveur, copie locale et
 // lecture des cours enregistrés sur le compte (table user_courses protégée par RLS).
 

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Pont avec le navigateur et Tauri : horloge, hasard, stockage, appels natifs et HTTP.
 //! Le JavaScript se limite à `invoke` de Tauri (déclaré en ligne, requis par la WebView).
 

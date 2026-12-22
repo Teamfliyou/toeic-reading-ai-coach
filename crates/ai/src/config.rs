@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Constantes DeepSeek, heures de pointe et coût d'un appel.
 
 use chrono::{DateTime, Datelike, Timelike, Utc, Weekday};

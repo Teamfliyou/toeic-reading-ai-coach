@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Carnet de vocabulaire : mots enregistrés depuis les explications, révisés avec
 // les mêmes boîtes Leitner que les questions (srs.ts). Logique pure et testée.
 import { applyAnswer, isDue, type ReviewCard } from "./srs.ts";

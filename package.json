@@ -1,6 +1,8 @@
 {
   "name": "toeic-ai-coach",
   "version": "0.2.0",
+  "author": "Zayd Fliyou",
+  "description": "Lernoviq — Coach TOEIC. Lernoviq est la propriété de Zayd Fliyou.",
   "private": true,
   "type": "module",
   "engines": {

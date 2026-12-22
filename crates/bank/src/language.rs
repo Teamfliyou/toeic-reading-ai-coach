@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Détection de la langue du contenu d'examen (le TOEIC doit être rédigé en anglais).
 //! Port de `server/bank/language.mjs`. Les `\b` sont volontairement ASCII, comme en JS.
 

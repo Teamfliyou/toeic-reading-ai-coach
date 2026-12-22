@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import type { PartInfo } from "./types";
 
 export const PARTS: PartInfo[] = [

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Historique des tentatives : types et fonctions pures (stockage et synchronisation
 // sont dans tracker.ts / sync.ts).
 

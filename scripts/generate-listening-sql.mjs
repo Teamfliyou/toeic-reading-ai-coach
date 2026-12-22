@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Génère supabase/listening_seed.sql depuis data/listening.json : migration du Listening Partie 2
 // vers la bibliothèque centralisée (supabase/listening_bank.sql). Idempotent (clé : slug).
 // Usage : npm run listening:generate   (npm run check:data vérifie que le fichier est à jour)

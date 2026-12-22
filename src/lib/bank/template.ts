@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Modèle d'importation téléchargeable : exemples valides des parties 5, 6 et 7.
 // Source unique : data/import-template.json (régénéré par scripts/build-import-template.mjs et
 // vérifié par tests/bank-import.test.mjs : il s'importe sans erreur ni alerte).

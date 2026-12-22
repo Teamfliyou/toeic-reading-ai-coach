@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Détection de la langue du contenu d'examen (le TOEIC doit être rédigé en anglais).
 
 // Mots-outils français absents de l'anglais : détecte un contenu d'examen rédigé en français.

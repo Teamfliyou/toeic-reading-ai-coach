@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Quotas et budget IA : réservations atomiques via des fonctions Postgres.
 //
 // Toute la logique de quota / débit / budget vit en base, dans une seule

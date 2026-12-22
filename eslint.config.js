@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 pub mod adaptive;
 pub mod dashboard;
 pub mod diagnostic;

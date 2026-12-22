@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Configuration du serveur, lue depuis l'environnement (mêmes variables que le serveur Node).
 //! Les secrets ne sont jamais journalisés : `Debug` les masque.
 

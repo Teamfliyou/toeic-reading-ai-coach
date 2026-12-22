@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { jaccard, lshBands, norm, passageHash, questionHash, shareBand, similarWithin, similarityText } from "../server/bank/text.mjs";

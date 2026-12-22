@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Stockage du carnet de vocabulaire : localStorage (par propriétaire) + signal de
 // synchronisation Supabase (voir sync.ts). Les mots d'un visiteur anonyme sont
 // rattachés au premier compte qui se connecte sur l'appareil.

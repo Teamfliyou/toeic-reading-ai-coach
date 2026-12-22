@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Historique des tentatives : fusion et synchronisation. Port de `src/lib/attempts.ts`.
 
 use lernoviq_models::{Attempt, AttemptMode};

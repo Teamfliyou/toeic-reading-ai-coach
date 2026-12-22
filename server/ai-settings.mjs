@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Réglage de l'IA du site (fournisseur + modèle), choisi par l'administrateur.
 //
 // Stocké dans `app_settings` (clé « ai », voir supabase/app_settings.sql) et lu

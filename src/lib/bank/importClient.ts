@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Importation par blocs depuis le navigateur : analyse, correspondance des colonnes, envoi
 // séquentiel de blocs de 200 lignes maximum, reprise d'un import interrompu et rapport.
 

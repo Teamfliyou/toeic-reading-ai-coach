@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Examen blanc Reading : composition, chronomètre, correction et score estimé.
 // Logique pure (aucun accès au navigateur), testée dans tests/exam.test.mjs.
 

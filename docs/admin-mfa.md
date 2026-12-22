@@ -36,3 +36,7 @@ Ne **jamais** stocker le secret TOTP en clair. Chiffrer avec AES-256-GCM, clé d
 - Ne pas journaliser les secrets ni les codes (la fonction `sanitizeDetails` de `server/audit.mjs` retire déjà les clés sensibles).
 - Ne pas envoyer le secret au navigateur après l'étape d'activation.
 - Ne pas contourner la limitation de tentatives pour l'étape MFA : un code à 6 chiffres se devine par force brute sans elle.
+
+---
+
+*Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.*

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Jeton de session administrateur : `base64url(JSON{id,at,version}).hex(HMAC-SHA256)`.
 //! Même format que `admin-users.mjs` : les cookies existants restent valides.
 

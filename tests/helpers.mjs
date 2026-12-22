@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Utilitaires de test : simulent les objets req/res de Node sans ouvrir de port.
 
 export function makeRes() {

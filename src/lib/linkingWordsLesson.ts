@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Leçon « Linking words — Les mots de liaison ».
 import type { FillItem, McqItem } from "./wordFormLesson";
 

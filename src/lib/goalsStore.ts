@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Stockage des objectifs (localStorage, par propriétaire) et de l'historique des
 // examens blancs (local à l'appareil). Les objectifs sont synchronisés avec
 // Supabase pour un utilisateur connecté (voir sync.ts).

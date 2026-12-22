@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import test, { beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { handleCoach, parseFollowUp, MAX_FOLLOW_UPS } from "../server/coach.mjs";

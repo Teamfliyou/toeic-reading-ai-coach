@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // La clé publishable Supabase est publique et soumise aux politiques RLS.
 // Ne jamais utiliser une clé secret/service_role dans le navigateur.
 export const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || "https://dankxnymzjsbwefibrcf.supabase.co";

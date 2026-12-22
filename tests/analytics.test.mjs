@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DEFAULT_PLAUSIBLE_SRC, resolveAnalytics } from "../src/lib/analytics.ts";

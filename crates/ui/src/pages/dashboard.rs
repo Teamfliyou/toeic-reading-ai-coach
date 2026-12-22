@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 //! Tableau de bord. Port de `Dashboard.tsx` et `GoalSummary.tsx`.
 
 use crate::bridge;
@@ -160,7 +161,7 @@ pub fn Dashboard() -> Element {
                 if !has_key && !crate::bridge::in_tauri() {
                     div { class: "lexora-notice", role: "status", "Les explications personnalisées nécessitent l'application de bureau ou une clé DeepSeek dans les paramètres. Les exercices restent accessibles." }
                 }
-                footer { class: "lexora-subtle", style: "margin-top: 42px;", "Lernoviq · Préparation indépendante à l'anglais professionnel. Nom de marque provisoire." }
+                footer { class: "lexora-subtle", style: "margin-top: 42px;", "Lernoviq · Préparation indépendante à l'anglais professionnel. Nom de marque provisoire. © 2026 Zayd Fliyou — Lernoviq est la propriété de Zayd Fliyou." }
             }
         }
     }

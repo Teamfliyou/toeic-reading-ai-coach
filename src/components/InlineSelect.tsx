@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useEffect, useRef, useState } from "react";
 import type { OptionKey, Question } from "@/lib/types";
 
