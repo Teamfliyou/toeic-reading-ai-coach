@@ -41,6 +41,13 @@ const LABELS: Record<string, string> = {
   "org.payment_save": "Enregistrement d'un paiement",
   "org.payment_delete": "Suppression d'un paiement",
   "org.student_remove": "Retrait d'un élève",
+  "org.limits": "Limite IA d'une organisation",
+  "org.student_limit": "Limite IA d'un élève",
+  "limits.settings": "Limites IA du site",
+  "quote.settings": "Paramètres des devis",
+  "quote.save": "Enregistrement d'un devis",
+  "quote.status": "Statut d'un devis",
+  "quote.delete": "Suppression d'un devis",
 };
 
 type Request = (action: string, body: unknown) => Promise<{ entries?: Entry[] }>;

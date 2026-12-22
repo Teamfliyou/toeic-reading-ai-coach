@@ -1,0 +1,156 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
+// Limites IA et devis : actions d'administration (réservées aux administrateurs).
+//
+// Un devis garde une copie de l'entreprise émettrice et du client : modifier les paramètres ne
+// change jamais un devis déjà fait. Les totaux sont calculés à l'affichage (src/lib/quotes.ts).
+import { recordAudit } from "./audit.mjs";
+import { db, describeLimits, optionalInt, parseLimitCents, saveLimits } from "./limits.mjs";
+
+const ACTIONS = new Set(["limits", "limits-save", "org-limits", "org-limits-save", "org-student-limit", "quotes", "quote-save", "quote-status", "quote-delete", "quote-settings-save"]);
+export const isBillingAction = (action) => ACTIONS.has(action);
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
+const uuid = (value) => {
+  if (typeof value !== "string" || !UUID.test(value)) throw new Error("Identifiant invalide.");
+  return value;
+};
+const line = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+const long = (value, max) => (typeof value === "string" ? value.replace(/\r\n?/g, "\n").trim().slice(0, max) : "");
+const integer = (value, label, min, max) => {
+  const n = optionalInt(value, label, min, max);
+  if (n === null) throw new Error(`${label} : valeur obligatoire.`);
+  return n;
+};
+const percent = (value, label) => {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n) || n < 0 || n > 100) throw new Error(`${label} : entre 0 et 100 %.`);
+  return Math.round(n * 100) / 100;
+};
+const email = (value, label) => {
+  const out = line(value, 255).toLowerCase();
+  if (out && !EMAIL.test(out)) throw new Error(`${label} : adresse e-mail invalide.`);
+  return out;
+};
+const date = (value, label) => {
+  const valid = typeof value === "string" && /^20\d{2}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value);
+  if (!valid) throw new Error(`${label} : date invalide.`);
+  return value;
+};
+
+export function parseCompany(input) {
+  const name = line(input?.name, 120);
+  if (name.length < 2) throw new Error("Indiquez le nom de chaque entreprise.");
+  return {
+    name, legal: line(input?.legal, 160), address: long(input?.address, 400), siret: line(input?.siret, 40),
+    vatNumber: line(input?.vatNumber, 40), email: email(input?.email, name), phone: line(input?.phone, 40),
+    website: line(input?.website, 120), bank: long(input?.bank, 300),
+  };
+}
+
+export function parseQuoteSettings(input) {
+  const list = Array.isArray(input?.companies) ? input.companies : [];
+  if (list.length > 10) throw new Error("10 entreprises maximum.");
+  const prefix = line(input?.prefix, 8).toUpperCase() || "D";
+  if (!/^[A-Z0-9]+$/.test(prefix)) throw new Error("Préfixe : lettres et chiffres seulement.");
+  return {
+    companies: list.map(parseCompany),
+    prefix,
+    feeCents: integer(input?.feeCents ?? 0, "Frais de service", 0, 1_000_000),
+    vatPct: percent(input?.vatPct ?? 20, "TVA"),
+    vatNote: line(input?.vatNote ?? "TVA non applicable, art. 293 B du CGI", 200),
+    validityDays: integer(input?.validityDays ?? 30, "Durée de validité", 1, 365),
+    terms: long(input?.terms ?? "Paiement par virement à 30 jours à réception de la facture.", 2000),
+  };
+}
+
+export function parseQuote(input) {
+  const client = { name: line(input?.client?.name, 120), contact: line(input?.client?.contact, 120), email: email(input?.client?.email, "Client"), address: long(input?.client?.address, 400) };
+  if (client.name.length < 2) throw new Error("Indiquez le nom de l'école ou de l'entreprise cliente.");
+  const extras = Array.isArray(input?.extras) ? input.extras : [];
+  if (extras.length > 20) throw new Error("20 lignes supplémentaires maximum.");
+  const quote = {
+    company: parseCompany(input?.company), client,
+    issuedOn: date(input?.issuedOn, "Date du devis"), validUntil: date(input?.validUntil, "Fin de validité"),
+    students: integer(input?.students, "Nombre d'élèves", 1, 100_000),
+    months: integer(input?.months, "Nombre de mois", 1, 60),
+    limitCents: integer(input?.limitCents, "Budget IA par élève", 0, 100_000),
+    feeCents: integer(input?.feeCents, "Frais de service", 0, 1_000_000),
+    description: long(input?.description, 2000),
+    extras: extras.map((e) => {
+      const label = line(e?.label, 200);
+      if (!label) throw new Error("Chaque ligne supplémentaire doit avoir un intitulé.");
+      return { label, quantity: integer(e?.quantity, label, 1, 100_000), unitCents: integer(e?.unitCents, label, 0, 1_000_000_000) };
+    }),
+    discountPct: percent(input?.discountPct, "Remise"), vatPct: percent(input?.vatPct, "TVA"),
+    vatNote: line(input?.vatNote, 200), terms: long(input?.terms, 2000),
+  };
+  if (quote.validUntil < quote.issuedOn) throw new Error("La fin de validité doit être après la date du devis.");
+  return quote;
+}
+
+const readSettings = async () => parseQuoteSettings(await db("setting_read", { p_key: "quotes" }));
+
+export async function handleBillingAction(action, { req, res, user, json, readBody }) {
+  if (user.role !== "admin") return json(res, 403, { error: "Réservé aux administrateurs" });
+  try {
+    const body = (await readBody(req)) ?? {};
+    const audit = (name, target, details) => recordAudit({ actor: user, action: name, target, details, req });
+    if (action === "limits") return json(res, 200, await describeLimits());
+    if (action === "limits-save") {
+      const saved = await saveLimits(body, user.username);
+      await audit("limits.settings", "site", { par_eleve: saved.defaultCents / 100, site: saved.siteCents === null ? null : saved.siteCents / 100 });
+      return json(res, 200, await describeLimits());
+    }
+    if (action === "org-limits") {
+      const limits = await db("org_limits", { p_org: uuid(body.organizationId) });
+      if (!limits) throw new Error("Organisation introuvable.");
+      return json(res, 200, limits);
+    }
+    if (action === "org-limits-save") {
+      const cents = parseLimitCents(body.limitCents);
+      const saved = await db("org_limits_save", {
+        p_org: uuid(body.organizationId), p_cents: cents,
+        p_daily: optionalInt(body.daily, "Demandes par jour (1 à 500)", 1, 500),
+        p_course: optionalInt(body.course, "Mini-cours par jour (1 à 500)", 1, 500),
+      });
+      await audit("org.limits", saved.name, { par_eleve: cents === null ? null : cents / 100 });
+      return json(res, 200, { ok: true });
+    }
+    if (action === "org-student-limit") {
+      const cents = parseLimitCents(body.limitCents);
+      const studentId = uuid(body.studentId);
+      await db("org_student_limit_save", { p_org: uuid(body.organizationId), p_user: studentId, p_cents: cents });
+      await audit("org.student_limit", studentId, { limite: cents === null ? null : cents / 100 });
+      return json(res, 200, { ok: true });
+    }
+    if (action === "quotes") return json(res, 200, { quotes: await db("quote_list", {}), settings: await readSettings() });
+    if (action === "quote-settings-save") {
+      const settings = parseQuoteSettings(body);
+      await db("setting_write", { p_key: "quotes", p_value: settings, p_actor: user.username });
+      await audit("quote.settings", settings.companies.map((c) => c.name).join(", ").slice(0, 200) || "aucune entreprise");
+      return json(res, 200, { settings });
+    }
+    if (action === "quote-save") {
+      const data = parseQuote(body.quote);
+      const saved = await db("quote_save", {
+        p_id: body.quoteId ? uuid(body.quoteId) : null, p_org: body.organizationId ? uuid(body.organizationId) : null,
+        p_data: data, p_prefix: (await readSettings()).prefix, p_actor: user.username,
+      });
+      await audit("quote.save", saved.number, { eleves: data.students, mois: data.months, nouveau: !body.quoteId });
+      return json(res, 200, saved);
+    }
+    const id = uuid(body.quoteId);
+    if (action === "quote-status") {
+      if (!["draft", "sent", "accepted", "refused"].includes(body.status)) throw new Error("Statut invalide.");
+      const { number } = await db("quote_status", { p_id: id, p_status: body.status });
+      await audit("quote.status", number, { statut: body.status });
+      return json(res, 200, { ok: true });
+    }
+    const { number } = await db("quote_delete", { p_id: id });
+    await audit("quote.delete", number);
+    return json(res, 200, { ok: true });
+  } catch (error) {
+    return json(res, error?.status ?? 400, { error: error instanceof Error ? error.message : "Requête invalide." });
+  }
+}

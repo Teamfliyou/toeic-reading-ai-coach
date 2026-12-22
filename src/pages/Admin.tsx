@@ -10,17 +10,20 @@ import ReportsTab from "@/components/admin/ReportsTab";
 import AuditTab from "@/components/admin/AuditTab";
 import LibraryTab from "@/components/admin/LibraryTab";
 import GenerationJobs from "@/components/admin/GenerationJobs";
+import LimitsTab from "@/components/admin/LimitsTab";
+import QuotesTab from "@/components/admin/QuotesTab";
 import AiTab from "@/components/admin/AiTab";
 import { adminRequest } from "@/lib/bank/api";
 import type { Filters } from "@/lib/bank/types";
 
-type Tab = "generate" | "bulk" | "library" | "reports" | "organizations" | "ai" | "users" | "audit";
+type Tab = "generate" | "bulk" | "library" | "reports" | "organizations" | "quotes" | "limits" | "ai" | "users" | "audit";
 type User = { username: string; role: string };
 interface TabInfo { id: Tab; label: string; title: string; intro: string; icon: string; admin?: boolean }
 
 const GROUPS: { label: string; tabs: TabInfo[] }[] = [
   { label: "Élèves", tabs: [
     { id: "organizations", label: "Organisations", title: "Organisations", intro: "Écoles et entreprises, avec les comptes de leurs élèves.", icon: "M4 21V5l8-3 8 3v16M2 21h20M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4", admin: true },
+    { id: "quotes", label: "Devis", title: "Devis", intro: "Préparez le devis d'une école selon ses élèves et leur limite IA.", icon: "M6 2h9l5 5v15H6zM14 2v6h6M9.5 13h7M9.5 17h7", admin: true },
     { id: "reports", label: "Signalements", title: "Signalements", intro: "Erreurs signalées par les élèves dans les questions.", icon: "M5 21V4M5 4h13l-3 4.5L18 13H5" },
   ] },
   { label: "Questions", tabs: [
@@ -30,6 +33,7 @@ const GROUPS: { label: string; tabs: TabInfo[] }[] = [
   ] },
   { label: "Réglages", tabs: [
     { id: "ai", label: "IA du site", title: "IA du site", intro: "Le modèle qui répond aux élèves et ses limites d'utilisation.", icon: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4", admin: true },
+    { id: "limits", label: "Limites et coûts", title: "Limites et coûts", intro: "Le budget IA de chaque élève, et ce qu'il permet de faire.", icon: "M4 18a8 8 0 1116 0M12 18l4-6M4 18h16", admin: true },
     { id: "users", label: "Équipe", title: "Équipe", intro: "Les personnes qui ont accès à cette administration.", icon: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-1a6 6 0 016-6h2a6 6 0 016 6v1M16 3.5a4 4 0 010 7M19 14.5a6 6 0 013 5.5v1", admin: true },
     { id: "audit", label: "Journal", title: "Journal", intro: "L'historique des actions sensibles.", icon: "M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z", admin: true },
   ] },
@@ -120,6 +124,8 @@ export default function Admin() {
       <main className="adm-main" ref={main} tabIndex={-1}>
         <header><h1>{info.title}</h1><p className="lexora-muted">{info.intro}</p></header>
         {tab === "organizations" ? <OrganizationsTab />
+          : tab === "quotes" ? <QuotesTab />
+          : tab === "limits" ? <LimitsTab />
           : tab === "library" ? <LibraryTab isAdmin={isAdmin} initialFilters={filters} nonce={nonce} />
           : tab === "bulk" ? <GenerationJobs isAdmin={isAdmin} onOpenLibrary={openLibrary} />
           : tab === "reports" ? <ReportsTab request={request} />

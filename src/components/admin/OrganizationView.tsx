@@ -3,11 +3,12 @@ import { useState } from "react";
 import { BILLING_LABELS, STATUS_LABELS, billingOf, contractAlert, type Organization } from "@/lib/organizations";
 import { plural } from "./OrganizationsTab";
 import OrgDetails from "./OrgDetails";
+import OrgLimits from "./OrgLimits";
 import OrgPayments from "./OrgPayments";
 import OrgStudents from "./OrgStudents";
 import StudentImport from "./StudentImport";
 
-const VIEWS = { students: "Élèves", payments: "Paiements", details: "Fiche et contrat" } as const;
+const VIEWS = { students: "Élèves", limits: "Limites IA", payments: "Paiements", details: "Fiche et contrat" } as const;
 
 /** Fiche d'une organisation : élèves, paiements, contact et contrat. */
 export default function OrganizationView({ organization, onBack, onChange }: { organization: Organization; onBack: () => void; onChange: () => Promise<void> }) {
@@ -39,6 +40,7 @@ export default function OrganizationView({ organization, onBack, onChange }: { o
         {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((key) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>{VIEWS[key]}</button>)}
       </div>
       {view === "students" && <OrgStudents organization={organization} onChange={onChange} onImport={() => setImporting(true)} />}
+      {view === "limits" && <OrgLimits organizationId={organization.id} />}
       {view === "payments" && <OrgPayments organization={organization} onChange={onChange} />}
       {view === "details" && <OrgDetails organization={organization} onChange={onChange} onDeleted={async () => { await onChange(); onBack(); }} />}
     </div>

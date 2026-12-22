@@ -43,10 +43,10 @@ for (const f of ["schema.sql", "questions_slug.sql", "questions_category.sql", "
 }
 
 // Organisations : comptes élèves fictifs, en mémoire eux aussi.
-await db.exec(`create schema auth; create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz);
+await db.exec(`create schema auth; create function auth.uid() returns uuid language sql stable as 'select null::uuid'; create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz);
   create table public.user_attempts (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade, correct boolean, created_at timestamptz default now());
   insert into auth.users (email) values ('deja.inscrit@exemple.fr');`);
-await db.exec(read("supabase/organizations.sql"));
+for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql"]) await db.exec(read(`supabase/${f}`));
 
 if (process.env.DEMO_BULK) {
   const W = "manager report budget client invoice meeting schedule contract supplier shipment warehouse delivery customer account proposal agreement department director employee training seminar project deadline revenue forecast inventory purchase refund software network printer office conference reception visitor policy payroll".split(" ");
@@ -186,6 +186,8 @@ const { handleBankAction, isBankAction } = await import("../server/bank/api.mjs"
 
 const { handleOrgAction, isOrgAction } = await import("../server/organizations.mjs");
 
+const { handleBillingAction, isBillingAction } = await import("../server/quotes.mjs");
+
 const { handleActivate } = await import("../server/activation.mjs");
 
 const app = express();
@@ -199,6 +201,7 @@ app.all("/api/admin", express.json({ limit: "4mb" }), async (req, res) => {
   if (action === "reports") return send(res, 200, { reports: [] });
   if (action === "users") return send(res, 200, { users: [{ id: "demo", username: "demo", role: "admin", active: true }, { id: "e1", username: "claire", role: "editor", active: true }] });
   if (action === "audit") return send(res, 200, { entries: [] });
+  if (isBillingAction(action)) return handleBillingAction(action, { req, res, user, json: (r, s, d) => send(r, s, d), readBody: async (r) => r.body });
   if (isOrgAction(action)) return handleOrgAction(action, { req, res, user, json: (r, s, d) => send(r, s, d), readBody: async (r) => r.body });
   if (isBankAction(action)) return handleBankAction(action, { req, res, user, json: (r, s, d) => send(r, s, d), readBody: async (r) => r.body });
   return send(res, 404, { error: "Action absente de la démonstration" });

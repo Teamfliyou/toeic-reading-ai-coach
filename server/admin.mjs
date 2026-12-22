@@ -3,7 +3,7 @@ import "dotenv/config";
 import { readFileSync } from "node:fs";
 import {authConfigured, setupStatus, setupFirstAdmin, currentUser, login, listUsers, addUser, modifyUser, cookie, publicUser} from "./admin-users.mjs";
 import { DEEPSEEK_MODEL } from "./deepseek-config.mjs";
-import { quotaConfigured, reserve, finalize, release, currentMonth, budgetLimits } from "./quota.mjs";
+import { quotaConfigured, reserve, finalize, release, currentMonth } from "./quota.mjs";
 import { clientIp } from "./rate-limit.mjs";
 import { listReports, setReportStatus } from "./report.mjs";
 import { recordAudit, userChangeEvents, listAudit } from "./audit.mjs";
@@ -12,6 +12,8 @@ import { looksFrench, isEnglishContent } from "./bank/language.mjs";
 import { bankConfigured } from "./bank/db.mjs";
 import { handleBankAction, isBankAction } from "./bank/api.mjs";
 import { handleOrgAction, isOrgAction } from "./organizations.mjs";
+import { handleBillingAction, isBillingAction } from "./quotes.mjs";
+import { siteBudget } from "./limits.mjs";
 import { describeAi, saveAiSettings, getAiSettings, normalizeSettings } from "./ai-settings.mjs";
 import { chat, providerConfigured, PROVIDERS } from "./ai-provider.mjs";
 import { extractJsonText } from "./explanation-schema.mjs";
@@ -67,7 +69,7 @@ export async function generate(body, emit = () => {}) {
 export async function withBudget(user,run){
   let eventId=null;
   if(quotaConfigured()){
-    const {limitUsd,suspendUsd}=budgetLimits();
+    const {limitUsd,suspendUsd}=await siteBudget();
     const r=await reserve({actor:"admin:"+user.id,dailyLimit:0,perMinute:Number(process.env.ADMIN_GENERATE_PER_HOUR)||10,windowSeconds:3600,estimatedUsd:Number(process.env.AI_ESTIMATED_GENERATION_USD)||0.012,limitUsd,suspendUsd,month:currentMonth()});
     if(!r.ok)throw new Error({rate:"Limite de génération atteinte",budget:"Budget mensuel d'IA atteint",in_flight:"Une génération est déjà en cours"}[r.reason]||"Génération indisponible pour le moment");
     eventId=r.eventId;
@@ -157,6 +159,7 @@ export async function handleAdmin(req,res) {
   const user=await currentUser(req);
   if(!user)return json(res,401,{error:"Connexion requise"});
   if(isBankAction(action))return handleBankAction(action,{req,res,user,json,readBody});
+  if(isBillingAction(action))return handleBillingAction(action,{req,res,user,json,readBody});
   if(isOrgAction(action))return handleOrgAction(action,{req,res,user,json,readBody});
   if(action==="ai-settings"||action==="ai-settings-save"||action==="ai-test"){
    if(user.role!=="admin")return json(res,403,{error:"Réservé aux administrateurs"});
