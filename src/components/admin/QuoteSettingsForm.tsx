@@ -22,7 +22,7 @@ export default function QuoteSettingsForm({ settings, onSaved }: { settings: Quo
     setBusy(true);
     setError("");
     try {
-      const out = await adminRequest<{ settings: QuoteSettings }>("quote-settings-save", { companies, ...form, feeCents });
+      const out = await adminRequest<{ settings: QuoteSettings }>("quote-settings-save", { companies, offers: settings.offers, ...form, feeCents });
       setCompanies(out.settings.companies);
       onSaved(out.settings);
       setSaved(true);

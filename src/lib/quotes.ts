@@ -10,11 +10,15 @@ export interface LimitsInfo {
 export interface Company {
   name: string; legal: string; address: string; siret: string; vatNumber: string; email: string; phone: string; website: string; bank: string;
 }
+/** Offre toute prête : budget IA, frais de service et demandes par jour. */
+export interface Offer { name: string; limitCents: number; feeCents: number; daily: number }
 export interface QuoteSettings {
-  companies: Company[]; prefix: string; feeCents: number; vatPct: number; vatNote: string; validityDays: number; terms: string;
+  companies: Company[]; prefix: string; feeCents: number; vatPct: number; vatNote: string; validityDays: number; terms: string; offers: Offer[];
 }
 export interface QuoteData {
   company: Company; client: { name: string; contact: string; email: string; address: string };
+  /** Explications et questions par jour promises ; absent des premiers devis. */
+  daily?: number | null;
   issuedOn: string; validUntil: string; students: number; months: number; limitCents: number; feeCents: number; description: string;
   extras: { label: string; quantity: number; unitCents: number }[]; discountPct: number; vatPct: number; vatNote: string; terms: string;
 }

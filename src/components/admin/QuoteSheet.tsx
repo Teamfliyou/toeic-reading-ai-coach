@@ -3,12 +3,12 @@ import { euros, frDate } from "@/lib/organizations";
 import { QUOTE_STATUS, quoteMailto, quoteTotals, type Quote, type QuoteStatus } from "@/lib/quotes";
 
 interface Props {
-  quote: Quote; busy: boolean; error: string; onBack: () => void; onStatus: (status: QuoteStatus) => void;
+  quote: Quote; busy: boolean; error: string; notice: string; onApply?: () => void; onBack: () => void; onStatus: (status: QuoteStatus) => void;
   onEdit: () => void; onDuplicate: () => void; onDelete: () => void;
 }
 
 /** Devis mis en page (A4) : enregistrement en PDF par l'impression du navigateur, e-mail et statut. */
-export default function QuoteSheet({ quote, busy, error, onBack, onStatus, onEdit, onDuplicate, onDelete }: Props) {
+export default function QuoteSheet({ quote, busy, error, notice, onApply, onBack, onStatus, onEdit, onDuplicate, onDelete }: Props) {
   const q = quote.data;
   const t = quoteTotals(q);
   const { company, client } = q;
@@ -23,11 +23,13 @@ export default function QuoteSheet({ quote, busy, error, onBack, onStatus, onEdi
     <div className="adm-stack">
       <div className="adm-noprint"><button type="button" className="adm-back" onClick={onBack}>← Tous les devis</button></div>
       {error && <p role="alert" className="lexora-notice adm-flush adm-noprint">{error}</p>}
+      {notice && <p role="status" className="adm-success adm-flush adm-noprint">{notice}</p>}
       <section className="lexora-card adm-row-actions adm-noprint" aria-label="Actions">
         <button type="button" className="lexora-primary" onClick={print}>Imprimer ou enregistrer en PDF</button>
         <a className="lexora-secondary" href={quoteMailto(quote.number, q, `${euros(t.total)}${t.vat > 0 ? " TTC" : ""}`)}>Préparer l'e-mail</a>
         <label className="adm-label adm-status">Statut<select className="lexora-admin-input" disabled={busy} value={quote.status} onChange={(e) => onStatus(e.target.value as QuoteStatus)}>{Object.entries(QUOTE_STATUS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
         {quote.status === "draft" && <button type="button" className="adm-btn" disabled={busy} onClick={onEdit}>Modifier</button>}
+        {onApply && <button type="button" className="adm-btn" disabled={busy} onClick={onApply}>Appliquer les limites à l'école</button>}
         <button type="button" className="adm-btn" disabled={busy} onClick={onDuplicate}>Dupliquer</button>
         {quote.status === "draft" && <button type="button" className="adm-btn adm-btn--danger" disabled={busy} onClick={onDelete}>Supprimer</button>}
         <p className="lexora-subtle adm-flush adm-hint">Enregistrez le PDF, puis joignez-le à l'e-mail : la messagerie ne peut pas l'ajouter toute seule.</p>

@@ -3,13 +3,14 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { adminRequest } from "@/lib/bank/api";
 import { euros } from "@/lib/organizations";
 import { DAYS, capacity, centsText, parseCents, roundDown, type LimitsInfo } from "@/lib/quotes";
+import type { QuoteStart } from "./QuotesTab";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const number = (n: number) => n.toLocaleString("fr-FR");
 const unit = (eur: number) => (eur === 0 ? "gratuit" : `${(eur * 100).toLocaleString("fr-FR", { maximumFractionDigits: 2, minimumFractionDigits: 2 })} centime`);
 
 /** Limite par défaut, plafond du site et simulateur « que permet 1 € par mois ? ». */
-export default function LimitsTab() {
+export default function LimitsTab({ onStart }: { onStart: (start: QuoteStart) => void }) {
   const [info, setInfo] = useState<LimitsInfo | null>(null);
   const [perStudent, setPerStudent] = useState("");
   const [site, setSite] = useState("");
@@ -57,12 +58,12 @@ export default function LimitsTab() {
           <button className="lexora-primary" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
         </div>
       </form>
-      <Simulator info={info} />
+      <Simulator info={info} onStart={onStart} />
     </div>
   );
 }
 
-function Simulator({ info }: { info: LimitsInfo }) {
+function Simulator({ info, onStart }: { info: LimitsInfo; onStart: (start: QuoteStart) => void }) {
   const [text, setText] = useState("1");
   const [mix, setMix] = useState({ explain: "100", followUp: "40", course: "8" });
   const { costs } = info;
@@ -82,8 +83,13 @@ function Simulator({ info }: { info: LimitsInfo }) {
       <div>
         <h2>Que peut faire un élève avec ce budget ?</h2>
         <div className="adm-inline"><label className="adm-label">Budget par mois (€)<input className="lexora-admin-input" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} /></label></div>
+        <div className="adm-choices" role="group" aria-label="Budgets courants">{[100, 200, 300, 500].map((c) => <button key={c} type="button" className="adm-btn" aria-pressed={cents === c} onClick={() => setText(centsText(c))}>{euros(c)}</button>)}</div>
       </div>
       {cents === null ? <p className="lexora-muted adm-flush">Écrivez un montant, par exemple 1 ou 2,50.</p> : <>
+        <div className="adm-choices">
+          <button type="button" className="lexora-primary" onClick={() => onStart({ mode: "quote", cents })}>Faire un devis à {euros(cents)}</button>
+          <button type="button" className="lexora-secondary" onClick={() => onStart({ mode: "offer", cents })}>Ajouter aux offres</button>
+        </div>
         <p className="lexora-muted adm-flush">Avec {euros(cents)} par mois, un élève peut demander <strong>l'un ou l'autre</strong> :</p>
         <div className="adm-stats">
           {actions.map((a) => {

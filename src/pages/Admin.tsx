@@ -11,7 +11,7 @@ import AuditTab from "@/components/admin/AuditTab";
 import LibraryTab from "@/components/admin/LibraryTab";
 import GenerationJobs from "@/components/admin/GenerationJobs";
 import LimitsTab from "@/components/admin/LimitsTab";
-import QuotesTab from "@/components/admin/QuotesTab";
+import QuotesTab, { type QuoteStart } from "@/components/admin/QuotesTab";
 import AiTab from "@/components/admin/AiTab";
 import { adminRequest } from "@/lib/bank/api";
 import type { Filters } from "@/lib/bank/types";
@@ -48,6 +48,7 @@ export default function Admin() {
   const [publicationConfigured, setPublicationConfigured] = useState(false);
   const [tab, setTab] = useState<Tab>("library");
   const [filters, setFilters] = useState<Filters | undefined>(undefined);
+  const [quoteStart, setQuoteStart] = useState<QuoteStart | undefined>(undefined);
   const [nonce, setNonce] = useState(0);
   const [error, setError] = useState("");
   const main = useRef<HTMLElement>(null);
@@ -69,7 +70,8 @@ export default function Admin() {
       .catch(() => { setStatus("unconfigured"); setError("Service administrateur indisponible sur cet hébergement."); });
   }, []);
 
-  const select = (next: Tab) => {
+  const select = (next: Tab, start?: QuoteStart) => {
+    setQuoteStart(start);
     setTab(next);
     window.scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
@@ -124,8 +126,8 @@ export default function Admin() {
       <main className="adm-main" ref={main} tabIndex={-1}>
         <header><h1>{info.title}</h1><p className="lexora-muted">{info.intro}</p></header>
         {tab === "organizations" ? <OrganizationsTab />
-          : tab === "quotes" ? <QuotesTab />
-          : tab === "limits" ? <LimitsTab />
+          : tab === "quotes" ? <QuotesTab start={quoteStart} />
+          : tab === "limits" ? <LimitsTab onStart={(start) => select("quotes", start)} />
           : tab === "library" ? <LibraryTab isAdmin={isAdmin} initialFilters={filters} nonce={nonce} />
           : tab === "bulk" ? <GenerationJobs isAdmin={isAdmin} onOpenLibrary={openLibrary} />
           : tab === "reports" ? <ReportsTab request={request} />

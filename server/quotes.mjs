@@ -48,15 +48,32 @@ export function parseCompany(input) {
   };
 }
 
+/** Proposées tant qu'aucune offre n'a été enregistrée. Plus de budget sans plus de demandes par jour ne servirait à rien. */
+const DEFAULT_OFFERS = [{ name: "Essentiel", limitCents: 100, daily: 20 }, { name: "Standard", limitCents: 200, daily: 40 }, { name: "Intensif", limitCents: 500, daily: 100 }];
+const DAILY = "Explications et questions par jour (1 à 500)";
+
+function parseOffer(input) {
+  const name = line(input?.name, 60);
+  if (!name) throw new Error("Donnez un nom à chaque offre.");
+  return {
+    name, limitCents: integer(input?.limitCents, "Budget IA par élève (0 à 1 000 €)", 0, 100_000),
+    feeCents: integer(input?.feeCents, "Frais de service", 0, 1_000_000), daily: integer(input?.daily, DAILY, 1, 500),
+  };
+}
+
 export function parseQuoteSettings(input) {
   const list = Array.isArray(input?.companies) ? input.companies : [];
   if (list.length > 10) throw new Error("10 entreprises maximum.");
   const prefix = line(input?.prefix, 8).toUpperCase() || "D";
   if (!/^[A-Z0-9]+$/.test(prefix)) throw new Error("Préfixe : lettres et chiffres seulement.");
+  const feeCents = integer(input?.feeCents ?? 0, "Frais de service", 0, 1_000_000);
+  const offers = Array.isArray(input?.offers) ? input.offers : DEFAULT_OFFERS.map((o) => ({ ...o, feeCents }));
+  if (offers.length > 12) throw new Error("12 offres maximum.");
   return {
     companies: list.map(parseCompany),
+    offers: offers.map(parseOffer),
     prefix,
-    feeCents: integer(input?.feeCents ?? 0, "Frais de service", 0, 1_000_000),
+    feeCents,
     vatPct: percent(input?.vatPct ?? 20, "TVA"),
     vatNote: line(input?.vatNote ?? "TVA non applicable, art. 293 B du CGI", 200),
     validityDays: integer(input?.validityDays ?? 30, "Durée de validité", 1, 365),
@@ -76,6 +93,7 @@ export function parseQuote(input) {
     months: integer(input?.months, "Nombre de mois", 1, 60),
     limitCents: integer(input?.limitCents, "Budget IA par élève", 0, 100_000),
     feeCents: integer(input?.feeCents, "Frais de service", 0, 1_000_000),
+    daily: optionalInt(input?.daily, DAILY, 1, 500),
     description: long(input?.description, 2000),
     extras: extras.map((e) => {
       const label = line(e?.label, 200);
