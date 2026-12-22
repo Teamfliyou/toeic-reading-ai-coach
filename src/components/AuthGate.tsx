@@ -118,7 +118,7 @@ export default function AuthGate() {
           {mode === "signin" && <button type="button" className="lexora-smalllink" onClick={() => switchMode("reset")} style={linkButton}>Mot de passe oublié ?</button>}
         </div>
         <p className="lexora-subtle" style={{ marginTop: 28 }}>
-          Votre adresse sert uniquement à votre compte Lernoviq. <a className="lexora-admin-link" href="#/admin">Administration</a>
+          Votre adresse sert uniquement à votre compte Lernoviq. <a className="lexora-admin-link" href="#/devis">Écoles et entreprises : demander un devis</a> · <a className="lexora-admin-link" href="#/admin">Administration</a>
         </p>
       </main>
     </div>

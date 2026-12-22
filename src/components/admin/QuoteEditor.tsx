@@ -2,27 +2,31 @@
 import { useState, type FormEvent } from "react";
 import { adminRequest } from "@/lib/bank/api";
 import { euros, today, type Organization } from "@/lib/organizations";
-import { addDays, centsText, contractMonths, emptyCompany, offerText, parseCents, quoteTotals, type LimitsInfo, type Offer, type QuoteData, type QuoteSettings } from "@/lib/quotes";
+import { addDays, centsText, contractMonths, defaultCompany, offerText, parseCents, quoteTotals, type LimitsInfo, type Offer, type QuoteData, type QuoteRequest, type QuoteSettings } from "@/lib/quotes";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 interface Props {
   initial: QuoteData | null; offer: Offer | null; quoteId: string | null; organizationId: string | null;
   settings: QuoteSettings; organizations: Organization[]; limits: LimitsInfo;
-  onCancel: () => void; onSaved: (id: string) => Promise<void>;
+  /** Demande à l'origine du devis : ses informations sont reprises. */
+  request?: QuoteRequest | null;
+  onCancel: () => void; onSaved: (id: string, warning: string) => Promise<void>;
 }
 
 /** Création ou modification d'un devis ; choisir une école reprend ses élèves, son contrat et sa limite IA. */
-export default function QuoteEditor({ initial, offer, quoteId, organizationId, settings, organizations, limits, onCancel, onSaved }: Props) {
+export default function QuoteEditor({ initial, offer, quoteId, organizationId, settings, organizations, limits, request = null, onCancel, onSaved }: Props) {
   // Une copie repart à la date du jour ; l'entreprise du devis d'origine reste proposée si elle a changé depuis.
-  const companies = initial && !settings.companies.some((c) => c.name === initial.company.name) ? [initial.company, ...settings.companies] : settings.companies;
+  // Sans entreprise enregistrée, le devis part au nom de Lernoviq : rien ne bloque l'enregistrement.
+  const saved = settings.companies.length ? settings.companies : [defaultCompany()];
+  const companies = initial && !saved.some((c) => c.name === initial.company.name) ? [initial.company, ...saved] : saved;
   const keepDates = initial && quoteId;
   const firstLimit = initial?.limitCents ?? offer?.limitCents ?? limits.defaultCents;
   const [orgId, setOrgId] = useState(organizationId ?? "");
   const [company, setCompany] = useState(Math.max(0, companies.findIndex((c) => c.name === initial?.company.name)));
-  const [client, setClient] = useState(initial?.client ?? { name: "", contact: "", email: "", address: "" });
+  const [client, setClient] = useState(initial?.client ?? { name: request?.client ?? "", contact: request?.contact ?? "", email: request?.email ?? "", address: "" });
   const [form, setForm] = useState({
     issuedOn: keepDates ? initial.issuedOn : today(), validUntil: keepDates ? initial.validUntil : addDays(today(), settings.validityDays),
-    students: initial ? String(initial.students) : "", months: String(initial?.months ?? 12),
+    students: String(initial?.students ?? request?.students ?? ""), months: String(initial?.months ?? request?.months ?? 12),
     limit: centsText(firstLimit), fee: centsText(initial?.feeCents ?? offer?.feeCents ?? settings.feeCents),
     discountPct: String(initial?.discountPct ?? 0), vatPct: String(initial?.vatPct ?? settings.vatPct),
     vatNote: initial?.vatNote ?? settings.vatNote, terms: initial?.terms ?? settings.terms,
@@ -30,9 +34,6 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
   const [daily, setDaily] = useState(String(initial?.daily ?? offer?.daily ?? limits.daily));
   // Une offre choisie est gardée quand on choisit l'école ; sinon, la limite de l'école est reprise.
   const [chosen, setChosen] = useState(Boolean(offer));
-  // Première utilisation : l'entreprise se saisit ici et rejoint les paramètres.
-  const [firstCompany, setFirstCompany] = useState(emptyCompany());
-  const needsCompany = companies.length === 0;
   // `null` : le texte suit automatiquement la limite tant qu'il n'a pas été modifié à la main.
   const [custom, setCustom] = useState<string | null>(initial?.description ?? null);
   const [extras, setExtras] = useState((initial?.extras ?? []).map((e) => ({ label: e.label, quantity: String(e.quantity), unit: centsText(e.unitCents) })));
@@ -51,8 +52,6 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
   const totals = quoteTotals(numbers);
   const set = (key: keyof typeof form) => ({ className: "lexora-admin-input", value: form[key], onChange: (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value })) });
   const setC = (key: keyof typeof client) => ({ className: "lexora-admin-input", value: client[key], onChange: (e: { target: { value: string } }) => setClient((c) => ({ ...c, [key]: e.target.value })) });
-
-  const setF = (key: keyof typeof firstCompany) => ({ className: "lexora-admin-input", value: firstCompany[key], onChange: (e: { target: { value: string } }) => setFirstCompany((c) => ({ ...c, [key]: e.target.value })) });
 
   function choose(o: Offer) {
     setChosen(true);
@@ -81,12 +80,11 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
     setBusy(true);
     setError("");
     try {
-      if (needsCompany) await adminRequest("quote-settings-save", { ...settings, companies: [firstCompany] });
-      const { id } = await adminRequest<{ id: string }>("quote-save", {
-        quoteId, organizationId: orgId || null,
-        quote: { ...numbers, company: needsCompany ? firstCompany : companies[company], client, daily, issuedOn: form.issuedOn, validUntil: form.validUntil, description, vatNote: form.vatNote, terms: form.terms },
+      const { id, warning } = await adminRequest<{ id: string; warning: string }>("quote-save", {
+        quoteId, requestId: request?.id ?? null, organizationId: orgId || null,
+        quote: { ...numbers, company: companies[company], client, daily, issuedOn: form.issuedOn, validUntil: form.validUntil, description, vatNote: form.vatNote, terms: form.terms },
       });
-      await onSaved(id);
+      await onSaved(id, warning);
     } catch (err) { setError(message(err)); setBusy(false); }
   }
 
@@ -94,6 +92,7 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
     <form className="adm-stack" onSubmit={save}>
       <div><button type="button" className="adm-back" onClick={onCancel}>← Tous les devis</button></div>
       {error && <p role="alert" className="lexora-notice adm-flush">{error}</p>}
+      {request?.message && <section className="adm-callout adm-flush" aria-label="Message du client"><span><strong>Sa demande</strong><br /><span className="quote-lines adm-break">{request.message}</span></span></section>}
       <section className="lexora-card adm-stack">
         <h2 className="adm-flush">Client</h2>
         <div className="adm-fields">
@@ -133,17 +132,8 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
       </section>
       <section className="lexora-card adm-stack">
         <h2 className="adm-flush">Émetteur et conditions</h2>
-        {needsCompany && <>
-          <p className="lexora-subtle adm-flush">Votre entreprise sera gardée pour les prochains devis. Vous pourrez la compléter dans les paramètres.</p>
-          <div className="adm-fields">
-            <label>Nom de votre entreprise<input {...setF("name")} required minLength={2} maxLength={120} /></label>
-            <label>SIRET<input {...setF("siret")} maxLength={40} /></label>
-            <label>E-mail<input type="email" {...setF("email")} maxLength={255} /></label>
-          </div>
-          <label>Adresse de votre entreprise<textarea rows={2} {...setF("address")} maxLength={400} /></label>
-        </>}
         <div className="adm-fields">
-          {!needsCompany && <label>Entreprise émettrice<select className="lexora-admin-input" value={company} onChange={(e) => setCompany(Number(e.target.value))}>{companies.map((c, i) => <option key={i} value={i}>{c.name}</option>)}</select></label>}
+          <label>Votre entreprise<select className="lexora-admin-input" value={company} onChange={(e) => setCompany(Number(e.target.value))}>{companies.map((c, i) => <option key={i} value={i}>{c.name}</option>)}</select></label>
           <label>Date du devis<input type="date" {...set("issuedOn")} required /></label>
           <label>Valable jusqu'au<input type="date" {...set("validUntil")} required min={form.issuedOn} /></label>
           <label>Remise (%)<input type="number" {...set("discountPct")} min={0} max={100} step="0.1" /></label>
@@ -152,8 +142,10 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
         </div>
         <label>Conditions<textarea rows={3} {...set("terms")} maxLength={2000} /></label>
       </section>
-      <section className="lexora-card adm-orghead" aria-label="Total" role="status">
-        <div className="adm-row-main"><h2 className="adm-flush">{euros(totals.total)}{totals.vat > 0 && " TTC"}</h2><span className="lexora-subtle">{euros(totals.unitCents)} par élève et par mois · {euros(totals.net)} HT{totals.vat > 0 && ` · TVA ${euros(totals.vat)}`}</span></div>
+      <section className="lexora-card adm-orghead adm-total" aria-label="Prix du devis" role="status">
+        <div className="adm-row-main">{totals.quantity === 0
+          ? <><h2 className="adm-flush">{euros(totals.unitCents)}</h2><span className="lexora-subtle">HT par élève et par mois. Indiquez le nombre d'élèves pour voir le total.</span></>
+          : <><h2 className="adm-flush">{euros(totals.total)}{totals.vat > 0 && " TTC"}</h2><span className="lexora-subtle">{numbers.students} élève{numbers.students > 1 ? "s" : ""} × {numbers.months} mois × {euros(totals.unitCents)} · {euros(totals.net)} HT{totals.discount > 0 && ` après remise de ${euros(totals.discount)}`}{totals.vat > 0 && ` · TVA ${euros(totals.vat)}`}</span></>}</div>
         <button type="button" className="lexora-secondary" onClick={onCancel}>Annuler</button>
         <button className="lexora-primary" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer le devis"}</button>
       </section>

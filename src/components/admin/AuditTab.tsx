@@ -48,6 +48,9 @@ const LABELS: Record<string, string> = {
   "quote.save": "Enregistrement d'un devis",
   "quote.status": "Statut d'un devis",
   "quote.delete": "Suppression d'un devis",
+  "quote.request_save": "Ajout d'une demande de devis",
+  "quote.request_status": "Statut d'une demande de devis",
+  "quote.request_delete": "Suppression d'une demande de devis",
 };
 
 type Request = (action: string, body: unknown) => Promise<{ entries?: Entry[] }>;

@@ -1,13 +1,13 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useState, type FormEvent } from "react";
 import { adminRequest } from "@/lib/bank/api";
-import { centsText, emptyCompany, parseCents, type Company, type QuoteSettings } from "@/lib/quotes";
+import { centsText, emptyCompany, isBlankCompany, parseCents, type Company, type QuoteSettings } from "@/lib/quotes";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-/** Entreprises émettrices et valeurs proposées dans chaque nouveau devis. */
-export default function QuoteSettingsForm({ settings, onSaved }: { settings: QuoteSettings; onSaved: (settings: QuoteSettings) => void }) {
-  const [companies, setCompanies] = useState<Company[]>(settings.companies.length ? settings.companies : [emptyCompany()]);
+/** Entreprises émettrices et valeurs proposées dans chaque nouveau devis. `start` : émetteur à compléter s'il n'y en a aucun. */
+export default function QuoteSettingsForm({ settings, start, onSaved }: { settings: QuoteSettings; start?: Company; onSaved: (settings: QuoteSettings) => void }) {
+  const [companies, setCompanies] = useState<Company[]>(settings.companies.length ? settings.companies : [start ?? emptyCompany()]);
   const [form, setForm] = useState({ prefix: settings.prefix, fee: centsText(settings.feeCents), vatPct: String(settings.vatPct), vatNote: settings.vatNote, validityDays: String(settings.validityDays), terms: settings.terms });
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -21,9 +21,11 @@ export default function QuoteSettingsForm({ settings, onSaved }: { settings: Quo
     if (feeCents === null) return setError("Frais de service invalides : écrivez par exemple 0 ou 2,50.");
     setBusy(true);
     setError("");
+    // Une fiche laissée vide n'est pas une entreprise : elle ne doit pas bloquer l'enregistrement.
+    const filled = companies.filter((c) => !isBlankCompany(c));
     try {
-      const out = await adminRequest<{ settings: QuoteSettings }>("quote-settings-save", { companies, offers: settings.offers, ...form, feeCents });
-      setCompanies(out.settings.companies);
+      const out = await adminRequest<{ settings: QuoteSettings }>("quote-settings-save", { companies: filled, offers: settings.offers, ...form, feeCents });
+      setCompanies(out.settings.companies.length ? out.settings.companies : [emptyCompany()]);
       onSaved(out.settings);
       setSaved(true);
     } catch (err) { setError(message(err)); } finally { setBusy(false); }
@@ -36,7 +38,7 @@ export default function QuoteSettingsForm({ settings, onSaved }: { settings: Quo
         <fieldset key={i} className="lexora-card adm-stack adm-fieldset" aria-label={c.name || "Nouvelle entreprise"}>
           <h2 className="adm-flush">{c.name || "Nouvelle entreprise"}</h2>
           <div className="adm-fields">
-            <label>Nom de l'entreprise<input {...field(i, "name")} required minLength={2} maxLength={120} /></label>
+            <label>Nom de l'entreprise<input {...field(i, "name")} required={!isBlankCompany(c)} minLength={2} maxLength={120} /></label>
             <label>Forme juridique et capital<input {...field(i, "legal")} maxLength={160} placeholder="Ex : SASU au capital de 1 000 €" /></label>
             <label>SIRET<input {...field(i, "siret")} maxLength={40} /></label>
             <label>Numéro de TVA<input {...field(i, "vatNumber")} maxLength={40} placeholder="Facultatif" /></label>
@@ -49,7 +51,7 @@ export default function QuoteSettingsForm({ settings, onSaved }: { settings: Quo
           {companies.length > 1 && <div><button type="button" className="adm-btn adm-btn--danger" onClick={() => { setCompanies(companies.filter((_, j) => j !== i)); setSaved(false); }}>Retirer cette entreprise</button></div>}
         </fieldset>
       ))}
-      <div><button type="button" className="adm-btn" disabled={companies.length >= 10} onClick={() => setCompanies([...companies, emptyCompany()])}>Ajouter une entreprise</button></div>
+      <div><button type="button" className="adm-btn" disabled={companies.length >= 10 || companies.some(isBlankCompany)} onClick={() => setCompanies([...companies, emptyCompany()])}>Ajouter une autre entreprise</button></div>
       <section className="lexora-card adm-stack">
         <h2 className="adm-flush">Valeurs proposées dans un nouveau devis</h2>
         <div className="adm-fields">

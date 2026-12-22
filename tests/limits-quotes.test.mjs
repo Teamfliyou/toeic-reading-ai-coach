@@ -7,9 +7,11 @@ import { readFileSync } from "node:fs";
 import { asRole, createBankDb, fakeSupabase } from "./pg-helper.mjs";
 import { jsonResponse, setSupabaseEnv, clearSupabaseEnv } from "./helpers.mjs";
 import { handleBillingAction } from "../server/quotes.mjs";
+import { handleQuoteRequest } from "../server/quote-requests.mjs";
+import { resetRateLimit } from "../server/rate-limit.mjs";
 import { actionCosts, getLimits, resetLimitsCache, siteBudget } from "../server/limits.mjs";
 import { finalize, release, reserve } from "../server/quota.mjs";
-import { capacity, contractMonths, offerText, parseCents, quoteMailto, quoteTotals } from "../src/lib/quotes.ts";
+import { capacity, contractMonths, defaultCompany, emptyCompany, isBlankCompany, isExpired, missingCompanyInfo, offerText, parseCents, quoteMailto, quoteTotals } from "../src/lib/quotes.ts";
 
 const originalFetch = globalThis.fetch;
 const read = (name) => readFileSync(new URL(`../supabase/${name}`, import.meta.url), "utf8");
@@ -21,14 +23,15 @@ before(async () => {
     create table auth.users (id uuid primary key, email text unique, raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
     create table public.user_attempts (id uuid primary key default gen_random_uuid(), user_id uuid, correct boolean, created_at timestamptz default now());`);
-  for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "limits_quotes.sql"]) await db.exec(read(f));
+  for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "limits_quotes.sql", "quote_requests.sql", "quote_requests.sql"]) await db.exec(read(f));
 });
 after(async () => { globalThis.fetch = originalFetch; clearSupabaseEnv(); await db.close(); });
 beforeEach(async () => {
   setSupabaseEnv();
+  resetRateLimit();
   resetLimitsCache();
   audits = [];
-  await db.exec("delete from public.quotes; delete from public.organizations; delete from auth.users; delete from public.ai_usage_events; delete from public.ai_daily_usage; delete from public.ai_budget; delete from public.app_settings;");
+  await db.exec("delete from public.quote_requests; delete from public.quotes; delete from public.organizations; delete from auth.users; delete from public.ai_usage_events; delete from public.ai_daily_usage; delete from public.ai_budget; delete from public.app_settings;");
   globalThis.fetch = fakeSupabase(db, async (url, init = {}) => {
     if (String(url).includes("admin_audit_log")) audits.push(JSON.parse(init.body)[0]);
     return jsonResponse([]);
@@ -141,8 +144,66 @@ test("offres : proposées par défaut, enregistrées, modifiées ; limites par j
   assert.equal((await call("quotes")).data.quotes[0].data.daily, 60);
 });
 
+const demand = { client: "Lycée Curie", contact: "Mme Roy", email: "roy@curie.fr", phone: "", students: "30", months: "10", message: "Pour janvier" };
+async function publicRequest(body, headers = {}) {
+  let status = 0, text = "";
+  const res = { set statusCode(v) { status = v; }, setHeader() {}, end(v) { text = v; } };
+  await handleQuoteRequest({ method: "POST", headers: { origin: "https://site.fr", host: "site.fr", ...headers }, socket: { remoteAddress: "1.2.3.4" }, body }, res);
+  return { status, data: JSON.parse(text) };
+}
+const requests = async () => (await call("quotes")).data.requests;
+
+test("demandes : du site au devis, puis de nouveau à traiter si le brouillon est supprimé", async () => {
+  assert.equal((await publicRequest(demand)).status, 201);
+  const [r] = await requests();
+  assert.deepEqual([r.client, r.students, r.months, r.status, r.source, r.quoteId], ["Lycée Curie", 30, 10, "new", "site", null]);
+  assert.equal(r.requester_hash, undefined);
+  assert.equal((await call("quote-request-status", { requestId: r.id, status: "in_progress" })).status, 200);
+  const saved = (await call("quote-save", { quote, requestId: r.id })).data;
+  assert.equal(saved.warning, "");
+  assert.equal((await requests())[0].quoteId, saved.id);
+  await call("quote-delete", { quoteId: saved.id });
+  assert.deepEqual([(await requests())[0].quoteId, (await requests())[0].status], [null, "in_progress"]);
+  assert.equal((await call("quote-request-delete", { requestId: r.id })).status, 200);
+  assert.deepEqual(await requests(), []);
+  // Demande disparue entre-temps : le devis est gardé, avec un avertissement.
+  assert.match((await call("quote-save", { quote, requestId: r.id })).data.warning, /enregistré/);
+  assert.ok(!JSON.stringify(audits).includes("curie.fr"));
+});
+
+test("formulaire public : saisies refusées, robots, autre site et abus", async () => {
+  for (const bad of [{ client: "" }, { email: "" }, { email: "x" }, { students: "" }, { students: "0" }, { months: "99" }]) assert.equal((await publicRequest({ ...demand, ...bad })).status, 400, JSON.stringify(bad));
+  assert.equal((await publicRequest(demand, { origin: "https://autre.fr" })).status, 403);
+  assert.equal((await publicRequest({ ...demand, website: "spam" })).status, 201);
+  assert.equal((await requests()).length, 0);
+  for (let i = 0; i < 5; i += 1) assert.equal((await publicRequest(demand)).status, 201);
+  assert.equal((await publicRequest(demand)).status, 429);
+  assert.equal((await requests()).length, 5);
+  assert.equal((await call("quote-request-save", { client: "Appel de Paul" })).status, 200);
+  for (const action of ["quote-request-save", "quote-request-status", "quote-request-delete"]) assert.equal((await call(action, {}, "editor")).status, 403);
+});
+
+test("migration des demandes absente : les devis restent accessibles", async () => {
+  await db.exec("alter function public.quote_request_list() rename to quote_request_list_off");
+  try {
+    const { status, data } = await call("quotes");
+    assert.equal(status, 200);
+    assert.match(data.requestsError, /quote_requests\.sql/);
+  } finally {
+    await db.exec("alter function public.quote_request_list_off() rename to quote_request_list");
+  }
+});
+
+test("entreprise : fiche vide ignorée, émetteur par défaut, informations manquantes, devis à relancer", () => {
+  assert.equal(isBlankCompany(emptyCompany()), true);
+  assert.equal(isBlankCompany({ ...emptyCompany(), siret: "1" }), false);
+  assert.deepEqual([defaultCompany().name, missingCompanyInfo(defaultCompany())], ["Lernoviq", ["adresse", "SIRET", "e-mail"]]);
+  const at = (status) => isExpired({ status, data: { validUntil: "2026-01-01" } }, "2026-01-02");
+  assert.deepEqual([at("sent"), at("accepted"), isExpired({ status: "sent", data: { validUntil: "2026-01-02" } }, "2026-01-02")], [true, false, false]);
+});
+
 test("SQL : élèves et visiteurs n'ont aucun accès", async () => {
-  for (const role of ["anon", "authenticated"]) for (const query of ["select * from public.quotes", "select public.quote_list()", "select public.setting_read('quotes')", "select public.setting_write('limits', '{}', 'x')", "select public.ai_student_spent(gen_random_uuid())", "select public.org_limits(gen_random_uuid())"]) {
+  for (const role of ["anon", "authenticated"]) for (const query of ["select * from public.quotes", "select * from public.quote_requests", "select public.quote_request_list()", "select public.quote_request_add('{}', 'site', 'x')", "select public.quote_list()", "select public.setting_read('quotes')", "select public.setting_write('limits', '{}', 'x')", "select public.ai_student_spent(gen_random_uuid())", "select public.org_limits(gen_random_uuid())"]) {
     await assert.rejects(asRole(db, role, () => db.query(query)), /permission denied/, `${role} : ${query}`);
   }
 });
