@@ -81,10 +81,10 @@ export default function QuoteSimulator({ pricing }: { pricing: Pricing }) {
           <p className="sim-for">{form.client.trim() ? `Simulation pour ${form.client.trim()}` : "Votre simulation"}</p>
           <p className="sim-total"><strong>{euros(sum.monthlyNet)}</strong><span>{taxed && "HT "}par mois</span></p>
           <dl>
-            <div><dt>Par élève et par mois</dt><dd>{euros(sum.studentNet)}</dd></div>
+            <div><dt>Par élève et par mois</dt><dd>{euros(level.priceCents)}</dd></div>
             {pricing.orgCents > 0 && <div><dt>Frais de service par mois</dt><dd>{euros(pricing.orgCents)}</dd></div>}
+            {sum.discount > 0 && <div><dt>Remise de {commitment.pct.toLocaleString("fr-FR")} % sur {months} mois</dt><dd>−{euros(sum.discount)}</dd></div>}
             <div><dt>Total pour {plural(students, "élève")} pendant {months} mois</dt><dd>{euros(sum.net)}{taxed && " HT"}</dd></div>
-            {sum.discount > 0 && <div><dt>Dont remise d'engagement</dt><dd>−{euros(sum.discount)}</dd></div>}
             {taxed && <div><dt>Total avec TVA {pricing.vatPct.toLocaleString("fr-FR")} %</dt><dd>{euros(sum.total)} TTC</dd></div>}
           </dl>
           {!taxed && pricing.vatNote && <p className="sim-small">{pricing.vatNote}</p>}

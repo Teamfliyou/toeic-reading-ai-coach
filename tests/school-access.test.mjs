@@ -101,6 +101,7 @@ test("tarifs : publics sans la part de l'IA, réglables par l'administration seu
   assert.equal(status, 200);
   assert.deepEqual([data.soloCents, data.soloOpen, data.orgCents, data.levels[0].priceCents, data.levels.at(-1).priceCents], [1000, false, 1000, 100, 2000]);
   assert.ok(!/aiPct|limitCents|feeCents/.test(JSON.stringify(data)));
+  assert.deepEqual(data.commitments.map((c) => [c.months, c.pct]), [[3, 0], [6, 5], [10, 5], [12, 10], [24, 15]]);
   assert.ok(data.levels.every((l, i) => !i || l.explanations >= data.levels[i - 1].explanations));
   const pricing = (await admin("quotes")).data.pricing;
   assert.equal((await admin("pricing-save", pricing, "editor")).status, 403);
