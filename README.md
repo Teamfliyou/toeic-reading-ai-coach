@@ -1,5 +1,7 @@
 # Lernoviq — Coach TOEIC
 
+> **Lernoviq est la propriété de Zayd Fliyou.** © 2026 Zayd Fliyou.
+
 > Application d'entraînement au **nouveau format du TOEIC** (section *Reading*),
 > avec un **coach IA DeepSeek** qui corrige vos erreurs et vous explique
 > précisément pourquoi, comme un professeur particulier.
@@ -366,6 +368,8 @@ Supabase :
 
 ## Licence
 
+Lernoviq est la propriété de **Zayd Fliyou** (© 2026 Zayd Fliyou).
+
 Distribué sous licence **MIT**. Voir le fichier [LICENSE](./LICENSE).
 
 
@@ -379,6 +383,18 @@ L'espace admin se trouve à `/#/admin`. Les comptes sont stockés dans `public.l
 4. Dans **Administration → Utilisateurs**, créez des comptes `admin` ou `editor`, changez leur rôle, désactivez-les ou réinitialisez leur mot de passe.
 
 Un éditeur peut générer et publier des questions, mais ne peut pas gérer les autres comptes. Une modification de compte invalide immédiatement ses sessions. Pour des raisons de sécurité, la suppression définitive n'est pas proposée : désactivez un compte à la place. La configuration de `ADMIN_INITIAL_PASSWORD` reste requise par le serveur, mais modifier cette variable après le premier compte créé ne change pas son mot de passe ; utilisez l'interface pour cela.
+
+
+## Organisations et comptes élèves
+
+**Administration → Organisations** (administrateurs) : créez une école ou une entreprise, puis importez la liste de ses élèves (Excel, CSV ou texte collé ; 2 000 lignes maximum ; adresse e-mail obligatoire).
+
+1. Exécutez `supabase/organizations.sql` dans le SQL Editor (idempotent, inclus dans `production_a_executer.sql`).
+2. Chaque nouvel élève reçoit un compte Supabase Auth déjà confirmé et un mot de passe provisoire. Aucun e-mail n'est envoyé : téléchargez le fichier des identifiants à la fin de l'import, les mots de passe ne sont ni enregistrés ni réaffichés.
+3. Un élève déjà inscrit est seulement rattaché : son mot de passe ne peut pas être changé par l'administration.
+4. Retirer un élève ou supprimer une organisation conserve les comptes et les progrès.
+
+Essai local sans Supabase : `npm run demo:bank -- --rebuild`, puis `http://localhost:4173/#/admin`.
 
 
 ## Initialisation sécurisée de l'administration (Vercel)

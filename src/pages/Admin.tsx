@@ -1,85 +1,191 @@
-import { useEffect, useState } from "react";
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import "./lexora.css";
+import "@/components/admin/bank.css";
+import "@/components/admin/admin.css";
+import StudioTab from "@/components/admin/StudioTab";
+import TeamTab from "@/components/admin/TeamTab";
+import OrganizationsTab from "@/components/admin/OrganizationsTab";
 import ReportsTab from "@/components/admin/ReportsTab";
 import AuditTab from "@/components/admin/AuditTab";
-import ReviewBatch from "@/components/admin/ReviewBatch";
 import LibraryTab from "@/components/admin/LibraryTab";
 import GenerationJobs from "@/components/admin/GenerationJobs";
 import AiTab from "@/components/admin/AiTab";
+import { adminRequest } from "@/lib/bank/api";
 import type { Filters } from "@/lib/bank/types";
-type Generated = {questions: Array<{part:number;prompt:string;options:Array<{key:string;text:string}>;correctKey:string;explanation:string;category?:string|null}>;passage:null | {title:string;documents:Array<{title:string;kind:string;body:string[]}>};cost:{inputTokens:number;outputTokens:number;cacheHitTokens:number;estimatedUsd:number;ratePeriod:string;model:string;priceReference:string};notice:string};
-async function request(action:string,body:unknown){const r=await fetch("/api/admin?action="+action,{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify(body)});const data=await r.json();if(!r.ok)throw new Error(data.error||"Erreur du serveur");return data;}
-export default function Admin(){
-const [status,setStatus]=useState<"loading"|"locked"|"ready"|"unconfigured"|"setup">("loading");
-const [username,setUsername]=useState("");const [setupCode,setSetupCode]=useState("");const [confirmPassword,setConfirmPassword]=useState("");const [password,setPassword]=useState("");const [users,setUsers]=useState<Array<{id:string;username:string;role:string;active:boolean}>>([]);const [isAdmin,setIsAdmin]=useState(false);const [newName,setNewName]=useState("");const [newPassword,setNewPassword]=useState("");const [newRole,setNewRole]=useState("editor");const [tab,setTab]=useState<"generate"|"bulk"|"library"|"users"|"reports"|"audit"|"ai">("generate");const [libraryFilters,setLibraryFilters]=useState<Filters|undefined>(undefined);const [libraryNonce,setLibraryNonce]=useState(0);const openLibrary=(f:Filters)=>{setLibraryFilters(f);setLibraryNonce(n=>n+1);setTab("library");};const [error,setError]=useState("");const [publicationConfigured,setPublicationConfigured]=useState(false);const [published,setPublished]=useState(false);const [reviewed,setReviewed]=useState(false);
-const [part,setPart]=useState(5);const [kind,setKind]=useState("grammar");const [difficulty,setDifficulty]=useState(2);const [quantity,setQuantity]=useState(5);const [topic,setTopic]=useState("Vie professionnelle");const [generationStage,setGenerationStage]=useState("");const [generationMessage,setGenerationMessage]=useState("");const [elapsed,setElapsed]=useState(0);const [startTime,setStartTime]=useState<number|null>(null);const [busy,setBusy]=useState(false);const [result,setResult]=useState<Generated|null>(null);
-useEffect(()=>{fetch("/api/admin?action=session",{credentials:"same-origin"}).then(r=>r.json()).then(data=>(setStatus(!data.configured?"unconfigured":data.authenticated?"ready":data.needsSetup?"setup":"locked"),setPublicationConfigured(Boolean(data.publicationConfigured)),setIsAdmin(data.user?.role==="admin"))).catch(()=>{setStatus("unconfigured");setError("Service administrateur indisponible sur cet hébergement.");});},[]);
-async function setup(e:React.FormEvent){
- e.preventDefault();setError("");
- if(password!==confirmPassword){setError("Les mots de passe ne correspondent pas.");return;}
- if(password.length<12){setError("Le mot de passe doit contenir au moins 12 caractères.");return;}
- setBusy(true);
- try{
-  await request("setup",{setupCode,username,password});
-  setPassword("");setConfirmPassword("");setSetupCode("");setStatus("locked");
- }catch(e){setError(String(e instanceof Error?e.message:e));}
- finally{setBusy(false);}
+
+type Tab = "generate" | "bulk" | "library" | "reports" | "organizations" | "ai" | "users" | "audit";
+type User = { username: string; role: string };
+interface TabInfo { id: Tab; label: string; title: string; intro: string; icon: string; admin?: boolean }
+
+const GROUPS: { label: string; tabs: TabInfo[] }[] = [
+  { label: "Élèves", tabs: [
+    { id: "organizations", label: "Organisations", title: "Organisations", intro: "Écoles et entreprises, avec les comptes de leurs élèves.", icon: "M4 21V5l8-3 8 3v16M2 21h20M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4", admin: true },
+    { id: "reports", label: "Signalements", title: "Signalements", intro: "Erreurs signalées par les élèves dans les questions.", icon: "M5 21V4M5 4h13l-3 4.5L18 13H5" },
+  ] },
+  { label: "Questions", tabs: [
+    { id: "library", label: "Bibliothèque", title: "Bibliothèque", intro: "Toutes les questions du site : recherche, modification, publication et import.", icon: "M4 4h5v16H4zM9 4h5v16H9zM15.5 5l4-1 3 15-4 1z" },
+    { id: "generate", label: "Studio", title: "Studio de questions", intro: "Générez un petit lot avec l'IA, relisez-le, puis publiez-le.", icon: "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 17v4M17 19h4" },
+    { id: "bulk", label: "Génération massive", title: "Génération massive", intro: "Créez des centaines de questions en brouillon, par lots.", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" },
+  ] },
+  { label: "Réglages", tabs: [
+    { id: "ai", label: "IA du site", title: "IA du site", intro: "Le modèle qui répond aux élèves et ses limites d'utilisation.", icon: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4", admin: true },
+    { id: "users", label: "Équipe", title: "Équipe", intro: "Les personnes qui ont accès à cette administration.", icon: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21v-1a6 6 0 016-6h2a6 6 0 016 6v1M16 3.5a4 4 0 010 7M19 14.5a6 6 0 013 5.5v1", admin: true },
+    { id: "audit", label: "Journal", title: "Journal", intro: "L'historique des actions sensibles.", icon: "M12 7v5l3 2M12 21a9 9 0 100-18 9 9 0 000 18z", admin: true },
+  ] },
+];
+const TABS = GROUPS.flatMap((g) => g.tabs);
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+const request = (action: string, body: unknown) => adminRequest<Record<string, never>>(action, body);
+
+export default function Admin() {
+  const [status, setStatus] = useState<"loading" | "locked" | "ready" | "unconfigured" | "setup">("loading");
+  const [user, setUser] = useState<User | null>(null);
+  const [publicationConfigured, setPublicationConfigured] = useState(false);
+  const [tab, setTab] = useState<Tab>("library");
+  const [filters, setFilters] = useState<Filters | undefined>(undefined);
+  const [nonce, setNonce] = useState(0);
+  const [error, setError] = useState("");
+  const main = useRef<HTMLElement>(null);
+  const isAdmin = user?.role === "admin";
+
+  const enter = (next: User) => {
+    setUser(next);
+    setTab(next.role === "admin" ? "organizations" : "library");
+    setStatus("ready");
+  };
+  useEffect(() => {
+    fetch("/api/admin?action=session", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((data) => {
+        setPublicationConfigured(Boolean(data.publicationConfigured));
+        if (data.configured && data.authenticated && data.user) enter(data.user);
+        else setStatus(!data.configured ? "unconfigured" : data.needsSetup ? "setup" : "locked");
+      })
+      .catch(() => { setStatus("unconfigured"); setError("Service administrateur indisponible sur cet hébergement."); });
+  }, []);
+
+  const select = (next: Tab) => {
+    setTab(next);
+    window.scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
+  };
+  const openLibrary = (f: Filters) => { setFilters(f); setNonce((n) => n + 1); select("library"); };
+  async function logout() {
+    try { await adminRequest("logout"); } catch { /* La session expire d'elle-même. */ } finally { setUser(null); setStatus("locked"); }
+  }
+
+  if (status !== "ready" || !user) return (
+    <div className="lexora-page">
+      <main className="adm-gate">
+        <a className="lexora-brand" href="#/"><span className="lexora-mark">L</span> Lernoviq</a>
+        {status === "loading" ? <p className="lexora-muted" role="status">Chargement de l'espace privé…</p>
+          : status === "unconfigured" ? <section className="lexora-card"><h1>Configuration requise</h1><p className="lexora-muted adm-flush">Définissez SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY et ADMIN_SESSION_SECRET (32 caractères minimum) sur le serveur, puis vérifiez la table lexora_admin_users dans Supabase.</p></section>
+          : status === "setup" ? <SetupForm onDone={() => setStatus("locked")} />
+          : <LoginForm onDone={enter} />}
+        {error && <p className="lexora-notice adm-flush" role="alert">{error}</p>}
+        <a href="#/" className="lexora-smalllink">← Retour au site</a>
+      </main>
+    </div>
+  );
+
+  const info = TABS.find((t) => t.id === tab)!;
+  return (
+    <div className="lexora-page adm">
+      <aside className="adm-side">
+        <a className="lexora-brand" href="#/admin"><span className="lexora-mark">L</span> Lernoviq</a>
+        <nav className="adm-nav" aria-label="Administration">
+          {GROUPS.map((group) => {
+            const tabs = group.tabs.filter((t) => isAdmin || !t.admin);
+            return tabs.length > 0 && (
+              <div key={group.label} className="adm-navgroup" role="group" aria-label={group.label}>
+                <p aria-hidden="true">{group.label}</p>
+                {tabs.map((t) => (
+                  <button key={t.id} type="button" className="adm-navitem" aria-current={tab === t.id ? "page" : undefined} onClick={() => select(t.id)}>
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
+        <div className="adm-me">
+          <span className="adm-avatar" aria-hidden="true">{user.username[0].toUpperCase()}</span>
+          <div><strong>{user.username}</strong><small>{isAdmin ? "Administrateur" : "Éditeur"}</small></div>
+          <a href="#/">Voir le site</a>
+          <button type="button" onClick={logout}>Quitter</button>
+        </div>
+      </aside>
+      <main className="adm-main" ref={main} tabIndex={-1}>
+        <header><h1>{info.title}</h1><p className="lexora-muted">{info.intro}</p></header>
+        {tab === "organizations" ? <OrganizationsTab />
+          : tab === "library" ? <LibraryTab isAdmin={isAdmin} initialFilters={filters} nonce={nonce} />
+          : tab === "bulk" ? <GenerationJobs isAdmin={isAdmin} onOpenLibrary={openLibrary} />
+          : tab === "reports" ? <ReportsTab request={request} />
+          : tab === "audit" ? <AuditTab request={request} />
+          : tab === "ai" ? <AiTab request={request} />
+          : tab === "users" ? <TeamTab currentUser={user.username} />
+          : <StudioTab publicationConfigured={publicationConfigured} />}
+      </main>
+    </div>
+  );
 }
-async function login(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{const response=await request("login",{username,password});setPassword("");setIsAdmin(response.user?.role==="admin");setStatus("ready");}catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy(false);}}
-async function refreshUsers(){const data=await request("users",{});setUsers(data.users);}
-async function createUser(e:React.FormEvent){e.preventDefault();setBusy(true);setError("");try{await request("create-user",{username:newName,password:newPassword,role:newRole});setNewName("");setNewPassword("");await refreshUsers();}catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy(false);}}
-async function updateUser(id:string,change:Record<string,unknown>){setBusy(true);setError("");try{await request("update-user",{id,...change});await refreshUsers();}catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy(false);}}
-async function logout(){try{await request("logout",{});}finally{setStatus("locked");setResult(null);}}
-useEffect(()=>{if(startTime===null)return;const timer=window.setInterval(()=>setElapsed(Math.floor((Date.now()-startTime)/1000)),1000);return()=>window.clearInterval(timer);},[startTime]);
-async function generate(){
- setError("");setBusy(true);setResult(null);setPublished(false);setReviewed(false);setGenerationStage("preparing");setGenerationMessage("Connexion au générateur…");setElapsed(0);setStartTime(Date.now());
- try{
-   const response=await fetch("/api/admin?action=generate-stream",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"same-origin",body:JSON.stringify({part,kind,difficulty,quantity,topic})});
-   if(!response.ok){const failure=await response.json().catch(()=>({error:"Service inaccessible"}));throw new Error(failure.error||"Erreur de génération");}
-   if(!response.body)throw new Error("Votre navigateur ne permet pas de suivre la génération.");
-   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="",completed=false;
-   while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});const lines=buffer.split("\n");buffer=lines.pop()||"";
-     for(const line of lines){if(!line.trim())continue;const event=JSON.parse(line);
-       if(event.type==="status"){setGenerationStage(event.stage);setGenerationMessage(event.message);}
-       if(event.type==="result"){setResult(event.data as Generated);setGenerationStage("completed");setGenerationMessage("Lot généré : prêt pour votre relecture");completed=true;}
-       if(event.type==="error")throw new Error(event.message);
-     }
-   }
-   if(!completed)throw new Error("La génération s'est terminée sans résultat.");
- }catch(e){setGenerationStage("failed");setGenerationMessage("Génération interrompue");setError(String(e instanceof Error?e.message:e));}
- finally{setBusy(false);setStartTime(null);}
+
+function LoginForm({ onDone }: { onDone: (user: User) => void }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      onDone((await adminRequest<{ user: User }>("login", { username, password })).user);
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="lexora-card" onSubmit={submit}>
+      <div><h1>Administration</h1><p className="lexora-muted adm-flush">Connectez-vous avec votre compte d'équipe.</p></div>
+      <label>Identifiant<input className="lexora-admin-input" required autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} /></label>
+      <label>Mot de passe<input className="lexora-admin-input" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+      {error && <p className="lexora-notice adm-flush" role="alert">{error}</p>}
+      <button className="lexora-primary" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
+    </form>
+  );
 }
-async function publish(){if(!result||published)return;setBusy(true);setError("");try{await request("publish",{part,difficulty,questions:result.questions,passage:result.passage});setPublished(true);}catch(e){setError(String(e instanceof Error?e.message:e));}finally{setBusy(false);}}
-function download(){if(!result)return;const blob=new Blob([JSON.stringify({questions:result.questions,passage:result.passage,metadata:{...result.cost,generatedAt:new Date().toISOString(),reviewStatus:"draft"}},null,2)],{type:"application/json"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download="lexora-brouillon-"+Date.now()+".json";a.click();URL.revokeObjectURL(url);}
-return <div className="lexora-page"><header className="lexora-nav"><div className="lexora-shell"><a className="lexora-brand" href="#/"><span className="lexora-mark">N</span> Lernoviq <span className="lexora-subtle">/ Administration</span></a><a href="#/" className="lexora-smalllink">Retour au site ↗</a></div></header><main className={"lexora-shell lexora-content"+(status==="ready"&&(tab==="library"||tab==="bulk")?" bank-wide":"")} style={{maxWidth:940}}><p className="lexora-eyebrow">Espace privé</p><h1 className="lexora-heading">Studio de questions</h1><p className="lexora-muted">Créez des exercices originaux avec DeepSeek, contrôlez les réponses et suivez le coût de chaque lot.</p>
-{status==="loading"?<section className="lexora-card">Chargement de l'espace privé…</section>:status==="unconfigured"?<section className="lexora-card"><h2>Configuration requise</h2><p className="lexora-muted">Configurez SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY et ADMIN_SESSION_SECRET (32 caractères minimum) dans Vercel, puis vérifiez la table lexora_admin_users dans Supabase.</p></section>:status==="setup"?<form className="lexora-card" onSubmit={setup} style={{maxWidth:510,margin:"34px auto",display:"grid",gap:14}}>
- <p className="lexora-eyebrow">Configuration initiale · Étape unique</p>
- <h2>Créer le compte administrateur</h2>
- <p className="lexora-muted">Cette opération n'est possible que si aucun compte n'existe dans Supabase. Le code de configuration est la valeur privée ADMIN_INITIAL_PASSWORD définie dans Vercel ; il ne sera pas stocké dans la base.</p>
- <label>Code de configuration du propriétaire<input className="lexora-admin-input" type="password" required autoComplete="off" value={setupCode} onChange={e=>setSetupCode(e.target.value)}/></label>
- <label>Identifiant administrateur<input className="lexora-admin-input" autoComplete="username" required minLength={3} maxLength={32} pattern="[A-Za-z][A-Za-z0-9_.-]{2,31}" value={username} onChange={e=>setUsername(e.target.value)}/></label>
- <label>Nouveau mot de passe<input className="lexora-admin-input" type="password" required minLength={12} maxLength={256} autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)}/></label>
- <label>Confirmer le mot de passe<input className="lexora-admin-input" type="password" required minLength={12} autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)}/></label>
- <button disabled={busy} className="lexora-primary" type="submit">{busy?"Configuration…":"Créer mon compte administrateur →"}</button>
- </form>:status==="locked"?<form className="lexora-card" onSubmit={login} style={{maxWidth:460,margin:"34px auto"}}><h2>Connexion administrateur</h2><label htmlFor="admin-username" className="lexora-muted">Identifiant</label><input id="admin-username" required autoComplete="username" value={username} onChange={e=>setUsername(e.target.value)} className="lexora-admin-input"/><label htmlFor="admin-password" className="lexora-muted">Mot de passe administrateur</label><input id="admin-password" autoComplete="current-password" type="password" required value={password} onChange={e=>setPassword(e.target.value)} className="lexora-admin-input" placeholder="Votre mot de passe"/><button className="lexora-primary" disabled={busy} type="submit">{busy?"Connexion…":"Se connecter →"}</button></form>:<>
-<div className="lexora-actions" style={{justifyContent:"space-between",marginBottom:18}}><div style={{display:"flex",gap:8}}><button className="lexora-secondary" onClick={()=>setTab("generate")}>Génération</button><button className="lexora-secondary" onClick={()=>setTab("bulk")}>Génération massive</button><button className="lexora-secondary" onClick={()=>setTab("library")}>Bibliothèque</button><button className="lexora-secondary" onClick={()=>setTab("reports")}>Signalements</button>{isAdmin&&<button className="lexora-secondary" onClick={()=>setTab("ai")}>IA du site</button>}{isAdmin&&<button className="lexora-secondary" onClick={()=>setTab("audit")}>Journal</button>}{isAdmin&&<button className="lexora-secondary" onClick={()=>{setTab("users");refreshUsers().catch(e=>setError(String(e)));}}>Utilisateurs</button>}</div><button type="button" className="lexora-secondary" onClick={logout}>Se déconnecter</button></div>
-{tab==="library"?<LibraryTab isAdmin={isAdmin} initialFilters={libraryFilters} nonce={libraryNonce}/>:tab==="bulk"?<GenerationJobs isAdmin={isAdmin} onOpenLibrary={openLibrary}/>:tab==="reports"?<ReportsTab request={request}/>:tab==="audit"&&isAdmin?<AuditTab request={request}/>:tab==="ai"&&isAdmin?<AiTab request={request}/>:tab==="users"&&isAdmin?<section className="lexora-card" style={{display:"grid",gap:20}}><h2>Gestion des utilisateurs</h2><form onSubmit={createUser} style={{display:"grid",gap:12}}><label>Identifiant<input className="lexora-admin-input" required value={newName} onChange={e=>setNewName(e.target.value)}/></label><label>Mot de passe initial (12 caractères minimum)<input type="password" minLength={12} required autoComplete="new-password" className="lexora-admin-input" value={newPassword} onChange={e=>setNewPassword(e.target.value)}/></label><label>Rôle<select className="lexora-admin-input" value={newRole} onChange={e=>setNewRole(e.target.value)}><option value="editor">Éditeur</option><option value="admin">Administrateur</option></select></label><button disabled={busy} className="lexora-primary" type="submit">Créer un utilisateur</button></form><h3>Comptes existants</h3>{users.map(u=><div key={u.id} className="lexora-admin-question"><strong>{u.username}</strong> · {u.role} · {u.active?"Actif":"Désactivé"}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:10}}><button className="lexora-secondary" disabled={busy} onClick={()=>updateUser(u.id,{active:!u.active})}>{u.active?"Désactiver":"Activer"}</button><button className="lexora-secondary" disabled={busy} onClick={()=>updateUser(u.id,{role:u.role==="admin"?"editor":"admin"})}>Rôle : {u.role==="admin"?"Passer éditeur":"Passer admin"}</button><button className="lexora-secondary" disabled={busy} onClick={()=>{const p=window.prompt("Nouveau mot de passe (12 caractères minimum)");if(p!==null)updateUser(u.id,{password:p});}}>Réinitialiser le mot de passe</button></div></div>)}</section>:<><section className="lexora-card" style={{display:"grid",gap:20}}><h2 style={{marginBottom:0}}>Générer un nouveau lot</h2>
-<div className="lexora-admin-grid"><label>Partie<select value={part} onChange={e=>{const x=Number(e.target.value);setPart(x);setKind(x===5?"grammar":"email");}} className="lexora-admin-input"><option value={5}>Partie 5 · Phrases à trous</option><option value={6}>Partie 6 · Textes à trous</option><option value={7}>Partie 7 · Compréhension</option></select></label><label>Type<select value={kind} onChange={e=>setKind(e.target.value)} className="lexora-admin-input">{(part===5?[["grammar","Grammaire"],["vocabulary","Vocabulaire"]]:[["email","E-mail"],["memo","Note interne"],["article","Article"],["schedule","Planning"],["notice","Annonce"]]).map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
-<label>Difficulté<select value={difficulty} onChange={e=>setDifficulty(Number(e.target.value))} className="lexora-admin-input"><option value={1}>Facile</option><option value={2}>Intermédiaire</option><option value={3}>Avancé</option></select></label><label>Nombre de questions (1 à 20)<input type="number" min={1} max={20} className="lexora-admin-input" value={quantity} onChange={e=>setQuantity(Number(e.target.value))}/></label></div>
-<label>Thème / consigne<input className="lexora-admin-input" maxLength={120} value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Ex : Ressources humaines, voyage, réunion"/></label>
-<p className="lexora-subtle">La génération est payante. Après l'appel, vous verrez la consommation de tokens et le coût estimé en dollars. Les questions resteront en brouillon jusqu'à validation manuelle.</p>
-<button type="button" className="lexora-primary" disabled={busy||quantity<1||quantity>20} onClick={generate}>{busy?"Génération en cours…":"Générer avec DeepSeek →"}</button>
-{generationStage&&<div className="lexora-generation-status" role="status" aria-live="polite">
- <div className="lexora-actions"><strong>Suivi de la génération</strong><span className="lexora-subtle">{elapsed}s écoulées</span></div>
- <p className="lexora-muted">{generationMessage}</p>
- <ol>{[["preparing","Préparation"],["checking","Vérification des paramètres"],["request_sent","DeepSeek génère le contenu"],["response_received","Analyse de la réponse"],["validated","Vérification du format"],["completed","Terminé"]].map(([step,label],index,all)=>{
- const current=all.findIndex(([id])=>id===generationStage);const completed=generationStage==="completed"||current>index;
- return <li key={step} className={completed?"done":generationStage===step?"active":""}><span>{completed?"✓":index+1}</span>{label}</li>})}</ol>
- {busy&&<p className="lexora-subtle">DeepSeek ne transmet pas de pourcentage d'avancement par question. Le temps affiché est réel ; les étapes évoluent à la réception des événements du serveur.</p>}
- </div>}
-</section>
-{result&&<section className="lexora-card" style={{marginTop:20}}><div className="lexora-actions"><h2>Résultat du lot</h2><div style={{display:"flex",gap:9,flexWrap:"wrap"}}><button className="lexora-secondary" onClick={download}>Télécharger JSON ↓</button><button className="lexora-primary" disabled={busy||published||!publicationConfigured||!reviewed||result.questions.length===0} onClick={publish}>{published?"Publié ✓":"Valider et enregistrer dans Supabase"}</button></div></div><div className="lexora-stats" style={{margin:"18px 0"}}><div><p className="lexora-statlabel">Questions créées</p><strong>{result.questions.length}</strong></div><div><p className="lexora-statlabel">Tokens entrée / sortie</p><strong>{result.cost.inputTokens} / {result.cost.outputTokens}</strong></div><div><p className="lexora-statlabel">Coût estimé API</p><strong>${result.cost.estimatedUsd.toFixed(6)} USD</strong></div></div><p className="lexora-subtle">Modèle {result.cost.model} · {result.cost.ratePeriod==="peak"?"tarif heures de pointe":"tarif heures creuses"} · <a href={result.cost.priceReference} target="_blank" rel="noreferrer">Tarifs officiels</a>. Estimation basée sur les tokens facturés et le tarif publié, hors éventuelles taxes ou ajustements.</p><ReviewBatch part={part} result={result} onChange={setResult} disabled={busy||published} reviewed={reviewed} onReviewedChange={setReviewed}/><p className="lexora-notice">Rien n'est publié automatiquement : modifiez les questions si besoin, cochez la relecture, puis publiez. La publication nécessite une clé Supabase privée sur le serveur.</p></section>}</>}
-</>}
-{error&&<p className="lexora-notice" role="alert">{error}</p>}
-</main></div>;
+
+function SetupForm({ onDone }: { onDone: () => void }) {
+  const [form, setForm] = useState({ setupCode: "", username: "", password: "", confirm: "" });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const field = (key: keyof typeof form) => ({ className: "lexora-admin-input", required: true, value: form[key], onChange: (e: { target: { value: string } }) => setForm({ ...form, [key]: e.target.value }) });
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (form.password !== form.confirm) return setError("Les mots de passe ne correspondent pas.");
+    setBusy(true);
+    setError("");
+    try {
+      await adminRequest("setup", { setupCode: form.setupCode, username: form.username, password: form.password });
+      onDone();
+    } catch (err) {
+      setError(message(err));
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="lexora-card" onSubmit={submit}>
+      <div><h1>Créer le compte administrateur</h1><p className="lexora-muted adm-flush">Étape unique, possible seulement tant qu'aucun compte n'existe. Le code de configuration est la valeur ADMIN_INITIAL_PASSWORD définie sur le serveur.</p></div>
+      <label>Code de configuration<input type="password" autoComplete="off" {...field("setupCode")} /></label>
+      <label>Identifiant<input autoComplete="username" minLength={3} maxLength={32} pattern="[A-Za-z][A-Za-z0-9_.\-]{2,31}" {...field("username")} /></label>
+      <label>Mot de passe (12 caractères minimum)<input type="password" minLength={12} maxLength={256} autoComplete="new-password" {...field("password")} /></label>
+      <label>Confirmer le mot de passe<input type="password" minLength={12} autoComplete="new-password" {...field("confirm")} /></label>
+      {error && <p className="lexora-notice adm-flush" role="alert">{error}</p>}
+      <button className="lexora-primary" disabled={busy}>{busy ? "Création…" : "Créer mon compte"}</button>
+    </form>
+  );
 }

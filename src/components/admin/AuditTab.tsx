@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useCallback, useEffect, useState } from "react";
 
 interface Entry {
@@ -21,6 +22,19 @@ const LABELS: Record<string, string> = {
   "question.publish": "Publication de questions",
   "questions.generate": "Génération de questions",
   "report.status": "Traitement d'un signalement",
+  "bank.import": "Import d'exercices",
+  "bank.update": "Modification d'une question",
+  "bank.status": "Changement de statut de questions",
+  "bank.delete": "Suppression de questions",
+  "generation.create": "Création d'une génération massive",
+  "generation.control": "Pilotage d'une génération massive",
+  "ai.settings": "Réglage de l'IA du site",
+  "org.create": "Création d'une organisation",
+  "org.rename": "Renommage d'une organisation",
+  "org.delete": "Suppression d'une organisation",
+  "org.import": "Import d'élèves",
+  "org.student_password": "Nouveau mot de passe d'un élève",
+  "org.student_remove": "Retrait d'un élève",
 };
 
 type Request = (action: string, body: unknown) => Promise<{ entries?: Entry[] }>;
@@ -44,7 +58,6 @@ export default function AuditTab({ request }: { request: Request }) {
 
   return (
     <section className="lexora-card" aria-label="Journal d'audit">
-      <h2>Journal d'audit</h2>
       <p className="lexora-muted">Actions sensibles de l'administration (200 dernières). Aucun mot de passe ni jeton n'y est enregistré.</p>
       <label>Filtrer par action
         <select className="lexora-admin-input" value={action} onChange={(e) => setAction(e.target.value)}>
@@ -59,13 +72,13 @@ export default function AuditTab({ request }: { request: Request }) {
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 12 }}>
             <thead>
-              <tr style={{ textAlign: "left", borderBottom: "1px solid #e5e9ef" }}>
+              <tr style={{ textAlign: "left", borderBottom: "1px solid var(--line)" }}>
                 <th scope="col" style={{ padding: 8 }}>Date</th><th scope="col">Auteur</th><th scope="col">Action</th><th scope="col">Cible</th><th scope="col">Détails</th>
               </tr>
             </thead>
             <tbody>
               {entries.map((e) => (
-                <tr key={e.id} style={{ borderBottom: "1px solid #eef1f5", verticalAlign: "top" }}>
+                <tr key={e.id} style={{ borderBottom: "1px solid var(--line)", verticalAlign: "top" }}>
                   <td style={{ padding: 8, whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString("fr-FR")}</td>
                   <td>{e.actor_username ?? "—"}</td>
                   <td>{LABELS[e.action] ?? e.action}</td>

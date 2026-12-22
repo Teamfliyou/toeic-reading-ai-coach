@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import "dotenv/config";
 import { readFileSync } from "node:fs";
 import {authConfigured, setupStatus, setupFirstAdmin, currentUser, login, listUsers, addUser, modifyUser, cookie, publicUser} from "./admin-users.mjs";
@@ -10,6 +11,7 @@ import { registerAttempt, clearAttempt } from "./login-limiter.mjs";
 import { looksFrench, isEnglishContent } from "./bank/language.mjs";
 import { bankConfigured } from "./bank/db.mjs";
 import { handleBankAction, isBankAction } from "./bank/api.mjs";
+import { handleOrgAction, isOrgAction } from "./organizations.mjs";
 import { describeAi, saveAiSettings, getAiSettings, normalizeSettings } from "./ai-settings.mjs";
 import { chat, providerConfigured, PROVIDERS } from "./ai-provider.mjs";
 import { extractJsonText } from "./explanation-schema.mjs";
@@ -155,6 +157,7 @@ export async function handleAdmin(req,res) {
   const user=await currentUser(req);
   if(!user)return json(res,401,{error:"Connexion requise"});
   if(isBankAction(action))return handleBankAction(action,{req,res,user,json,readBody});
+  if(isOrgAction(action))return handleOrgAction(action,{req,res,user,json,readBody});
   if(action==="ai-settings"||action==="ai-settings-save"||action==="ai-test"){
    if(user.role!=="admin")return json(res,403,{error:"Réservé aux administrateurs"});
    try{

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Accessibilité des nouveaux écrans d'administration : contrastes AA des pastilles et textes
 // secondaires de bank.css, et présence des libellés / rôles essentiels dans les composants.
 import test from "node:test";
@@ -44,9 +45,9 @@ test("AA : textes secondaires, alertes et en-têtes de table sur les fonds clair
     assert.ok(ratio(m[1], bg) >= 4.5, `${selector} ${m[1]} sur ${bg} : ${ratio(m[1], bg).toFixed(2)}`);
   }
   // Étape active et étape terminée.
-  assert.ok(ratio("#27456c", "#edf3fa") >= 4.5);
+  assert.ok(ratio("#15171C", "#F1F8DA") >= 4.5);
   assert.ok(ratio("#176443", "#ecf9f3") >= 4.5);
-  assert.ok(ratio("#ffffff", "#27456c") >= 4.5, "onglet actif");
+  assert.ok(ratio("#ffffff", "#15171C") >= 4.5, "onglet actif");
 });
 
 test("composants : champs étiquetés, régions et états annoncés aux lecteurs d'écran", () => {

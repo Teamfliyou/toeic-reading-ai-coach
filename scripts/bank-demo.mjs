@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Démonstration locale de la bibliothèque, de l'importation et de la génération massive,
 // SANS Supabase ni clé DeepSeek : une base PostgreSQL en mémoire (PGlite) charge la vraie
 // migration SQL, et un faux DeepSeek produit des questions de démonstration.
@@ -40,6 +41,11 @@ await db.exec(`create role anon nologin; create role authenticated nologin; crea
 for (const f of ["schema.sql", "questions_slug.sql", "questions_category.sql", "seed.sql", "question_bank.sql", "ai_explanations.sql", "ai_hardening.sql"]) {
   await db.exec(strip(read(`supabase/${f}`)));
 }
+
+// Organisations : comptes élèves fictifs, en mémoire eux aussi.
+await db.exec(`create schema auth; create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, raw_app_meta_data jsonb default '{}');
+  insert into auth.users (email) values ('deja.inscrit@exemple.fr');`);
+await db.exec(read("supabase/organizations.sql"));
 
 if (process.env.DEMO_BULK) {
   const W = "manager report budget client invoice meeting schedule contract supplier shipment warehouse delivery customer account proposal agreement department director employee training seminar project deadline revenue forecast inventory purchase refund software network printer office conference reception visitor policy payroll".split(" ");
@@ -156,6 +162,17 @@ globalThis.fetch = (url, init = {}) => {
     return next;
   }
   if (href.includes("api.deepseek.com")) return fakeDeepSeek(init);
+  if (href.includes("/auth/v1/admin/users")) {
+    const next = chain.then(async () => {
+      const body = init.body ? JSON.parse(init.body) : {};
+      if (init.method === "PUT") return reply(200, {});
+      if (init.method === "DELETE") { await db.query("delete from auth.users where id = $1", [href.split("/").pop()]); return reply(200, {}); }
+      const { rows } = await db.query("insert into auth.users (email, raw_app_meta_data) values ($1, $2) returning id, email", [body.email, JSON.stringify(body.app_metadata)]);
+      return reply(200, rows[0]);
+    });
+    chain = next.catch(() => {});
+    return next;
+  }
   if (href.includes("/rest/v1/")) return Promise.resolve(reply(200, []));
   return realFetch(url, init);
 };
@@ -166,6 +183,8 @@ process.env.GEN_JOBS_PER_HOUR = "100";
 
 const { handleBankAction, isBankAction } = await import("../server/bank/api.mjs");
 
+const { handleOrgAction, isOrgAction } = await import("../server/organizations.mjs");
+
 const app = express();
 const user = { id: "demo", username: "demo", role: process.env.DEMO_ROLE === "editor" ? "editor" : "admin" };
 const send = (res, status, data) => { res.status(status).set("Cache-Control", "no-store").json(data); };
@@ -174,8 +193,9 @@ app.all("/api/admin", express.json({ limit: "4mb" }), async (req, res) => {
   if (action === "session") return send(res, 200, { authenticated: true, user, configured: true, needsSetup: false, generationConfigured: true, publicationConfigured: true, bankConfigured: true });
   if (action === "logout") return send(res, 200, { ok: true });
   if (action === "reports") return send(res, 200, { reports: [] });
-  if (action === "users") return send(res, 200, { users: [] });
+  if (action === "users") return send(res, 200, { users: [{ id: "demo", username: "demo", role: "admin", active: true }, { id: "e1", username: "claire", role: "editor", active: true }] });
   if (action === "audit") return send(res, 200, { entries: [] });
+  if (isOrgAction(action)) return handleOrgAction(action, { req, res, user, json: (r, s, d) => send(r, s, d), readBody: async (r) => r.body });
   if (isBankAction(action)) return handleBankAction(action, { req, res, user, json: (r, s, d) => send(r, s, d), readBody: async (r) => r.body });
   return send(res, 404, { error: "Action absente de la démonstration" });
 });
