@@ -23,7 +23,7 @@ before(async () => {
     create table auth.users (id uuid primary key, email text unique, raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
     create table public.user_attempts (id uuid primary key default gen_random_uuid(), user_id uuid, correct boolean, created_at timestamptz default now());`);
-  for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "limits_quotes.sql", "quote_requests.sql", "quote_requests.sql"]) await db.exec(read(f));
+  for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "limits_quotes.sql", "quote_requests.sql", "quote_requests.sql", "school_access.sql", "school_access.sql"]) await db.exec(read(f));
 });
 after(async () => { globalThis.fetch = originalFetch; clearSupabaseEnv(); await db.close(); });
 beforeEach(async () => {
@@ -144,7 +144,7 @@ test("offres : proposées par défaut, enregistrées, modifiées ; limites par j
   assert.equal((await call("quotes")).data.quotes[0].data.daily, 60);
 });
 
-const demand = { client: "Lycée Curie", contact: "Mme Roy", email: "roy@curie.fr", phone: "", students: "30", months: "10", message: "Pour janvier" };
+const demand = { client: "Lycée Curie", contact: "Mme Roy", email: "roy@curie.fr", phone: "", students: "30", months: "10", priceCents: 1000, kind: "school", message: "Pour janvier" };
 async function publicRequest(body, headers = {}) {
   let status = 0, text = "";
   const res = { set statusCode(v) { status = v; }, setHeader() {}, end(v) { text = v; } };
@@ -172,7 +172,7 @@ test("demandes : du site au devis, puis de nouveau à traiter si le brouillon es
 });
 
 test("formulaire public : saisies refusées, robots, autre site et abus", async () => {
-  for (const bad of [{ client: "" }, { email: "" }, { email: "x" }, { students: "" }, { students: "0" }, { months: "99" }]) assert.equal((await publicRequest({ ...demand, ...bad })).status, 400, JSON.stringify(bad));
+  for (const bad of [{ client: "" }, { email: "" }, { email: "x" }, { students: "" }, { students: "0" }, { months: "99" }, { months: "7" }, { contact: "" }, { priceCents: null }, { priceCents: 100 }, { priceCents: 1050 }]) assert.equal((await publicRequest({ ...demand, ...bad })).status, 400, JSON.stringify(bad));
   assert.equal((await publicRequest(demand, { origin: "https://autre.fr" })).status, 403);
   assert.equal((await publicRequest({ ...demand, website: "spam" })).status, 201);
   assert.equal((await requests()).length, 0);
@@ -217,6 +217,7 @@ test("calculs : totaux, capacité d'un budget, texte de l'offre, saisie", () => 
   assert.ok(Math.abs(costs.explain - 0.00103) < 0.00001, String(costs.explain));
   assert.equal(actionCosts({ provider: "openrouter", model: "x:free" }, { count: 30, input: 1, output: 1 }).explain, 0);
   assert.match(offerText(100, { costs, daily: 20 }), /1 € de budget.*environ 600 explications/);
+  assert.doesNotMatch(offerText(100, { costs, daily: 20 }, true), /€/);
   assert.match(offerText(0, { costs, daily: 20 }), /Sans coach IA/);
   assert.deepEqual(["0", "0,00 €", "1,50", "abc", ""].map(parseCents), [0, 0, 150, null, null]);
   assert.equal(contractMonths("2026-09-01", "2027-06-30"), 10);

@@ -2,6 +2,7 @@
 import AuthButton from "@/components/AuthButton";
 import SettingsButton from "@/components/SettingsButton";
 import { useAuth } from "@/lib/AuthContext";
+import { useSchool } from "@/lib/school";
 import { currentStreak } from "@/lib/stats";
 import { myAttempts } from "@/lib/tracker";
 
@@ -21,6 +22,7 @@ const ITEMS: { id: NavId; label: string; href: string }[] = [
 /** Barre de navigation commune à toutes les pages (design Lernoviq). */
 export default function TopNav({ active = "none" }: { active?: NavId }) {
   const { user } = useAuth();
+  const manages = Boolean(useSchool().access?.schools.length);
   const streak = currentStreak(myAttempts());
   return (
     <header className="lexora-nav">
@@ -41,6 +43,7 @@ export default function TopNav({ active = "none" }: { active?: NavId }) {
                 {item.label}
               </a>
             ))}
+            {manages && <a href="#/ecole" className="lexora-nav-pill">Mon école</a>}
           </div>
         </nav>
         <div className="lexora-navright">

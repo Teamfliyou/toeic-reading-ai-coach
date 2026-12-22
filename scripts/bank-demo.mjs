@@ -13,6 +13,7 @@
 // L'authentification d'administration est volontairement contournée (compte « demo »,
 // rôle admin) : ce script ne doit jamais être exposé sur Internet.
 import express from "express";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +47,7 @@ for (const f of ["schema.sql", "questions_slug.sql", "questions_category.sql", "
 await db.exec(`create schema auth; create function auth.uid() returns uuid language sql stable as 'select null::uuid'; create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz);
   create table public.user_attempts (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade, correct boolean, created_at timestamptz default now());
   insert into auth.users (email) values ('deja.inscrit@exemple.fr');`);
-for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "quote_requests.sql"]) await db.exec(read(`supabase/${f}`));
+for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "quote_requests.sql", "school_access.sql"]) await db.exec(read(`supabase/${f}`));
 
 if (process.env.DEMO_BULK) {
   const W = "manager report budget client invoice meeting schedule contract supplier shipment warehouse delivery customer account proposal agreement department director employee training seminar project deadline revenue forecast inventory purchase refund software network printer office conference reception visitor policy payroll".split(" ");
@@ -153,6 +154,9 @@ async function fakeDeepSeek(init) {
   return answer({ passages });
 }
 
+// Comptes fictifs, en mémoire : mot de passe par compte, compte par jeton.
+const passwords = new Map();
+const tokens = new Map();
 const realFetch = globalThis.fetch;
 globalThis.fetch = (url, init = {}) => {
   const href = String(url);
@@ -163,12 +167,19 @@ globalThis.fetch = (url, init = {}) => {
     return next;
   }
   if (href.includes("api.deepseek.com")) return fakeDeepSeek(init);
+  if (href.endsWith("/auth/v1/user")) {
+    const id = tokens.get(String(init.headers?.Authorization ?? "").replace("Bearer ", ""));
+    const next = chain.then(async () => { const { rows } = await db.query("select id, email from auth.users where id = $1", [id ?? null]); return rows[0] ? reply(200, rows[0]) : reply(401, {}); });
+    chain = next.catch(() => {});
+    return next;
+  }
   if (href.includes("/auth/v1/admin/users")) {
     const next = chain.then(async () => {
       const body = init.body ? JSON.parse(init.body) : {};
-      if (init.method === "PUT") return reply(200, {});
+      if (init.method === "PUT") { passwords.set(href.split("/").pop(), body.password); return reply(200, {}); }
       if (init.method === "DELETE") { await db.query("delete from auth.users where id = $1", [href.split("/").pop()]); return reply(200, {}); }
-      const { rows } = await db.query("insert into auth.users (email, raw_app_meta_data) values ($1, $2) returning id, email", [body.email, JSON.stringify(body.app_metadata)]);
+      const { rows } = await db.query("insert into auth.users (email, raw_app_meta_data) values ($1, $2) returning id, email", [body.email, JSON.stringify(body.app_metadata ?? {})]);
+      if (body.password) passwords.set(rows[0].id, body.password);
       return reply(200, rows[0]);
     });
     chain = next.catch(() => {});
@@ -179,6 +190,7 @@ globalThis.fetch = (url, init = {}) => {
 };
 process.env.SUPABASE_URL = "https://demo.local";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "demo";
+process.env.SUPABASE_ANON_KEY = "demo";
 process.env.DEEPSEEK_API_KEY = "sk-demo-key-000000000";
 process.env.GEN_JOBS_PER_HOUR = "100";
 
@@ -190,11 +202,14 @@ const { handleBillingAction, isBillingAction } = await import("../server/quotes.
 
 const { handleQuoteRequest } = await import("../server/quote-requests.mjs");
 
+const { handleSchool } = await import("../server/school.mjs");
+
 const { handleActivate } = await import("../server/activation.mjs");
 
 const app = express();
 app.post("/api/activate", express.json({ limit: "4kb" }), handleActivate);
-app.post("/api/quote-request", express.json({ limit: "16kb" }), handleQuoteRequest);
+app.post("/api/school", express.json({ limit: "64kb" }), handleSchool);
+app.all("/api/quote-request", express.json({ limit: "16kb" }), handleQuoteRequest);
 const user = { id: "demo", username: "demo", role: process.env.DEMO_ROLE === "editor" ? "editor" : "admin" };
 const send = (res, status, data) => { res.status(status).set("Cache-Control", "no-store").json(data); };
 app.all("/api/admin", express.json({ limit: "4mb" }), async (req, res) => {
@@ -215,6 +230,17 @@ app.post("/supabase/rest/v1/rpc/:name", express.json({ limit: "1mb" }), async (r
   if (!/^bank_(pick_questions|pick_passages|exam_candidates|public_counts|questions_by_ids)$/.test(name)) return res.status(404).json({ code: "PGRST202", message: "Could not find the function" });
   const out = await rpc(name, req.body ?? {});
   res.status(out.status).type("json").send(await out.text());
+});
+app.post("/auth/v1/logout", (_req, res) => res.status(204).end());
+app.post("/auth/v1/token", express.json({ limit: "4kb" }), async (req, res) => {
+  const { rows } = await db.query("select id, email from auth.users where email = $1", [String(req.body?.email ?? "").toLowerCase()]);
+  const known = req.body?.refresh_token ? tokens.get(req.body.refresh_token) : null;
+  const account = known ? (await db.query("select id, email from auth.users where id = $1", [known])).rows[0] : rows[0];
+  if (!account || (!known && passwords.get(account.id) !== req.body?.password)) return res.status(400).json({ error_description: "Invalid login credentials" });
+  const token = `demo-${randomUUID()}`;
+  tokens.set(token, account.id);
+  await db.query("update auth.users set last_sign_in_at = now() where id = $1", [account.id]);
+  res.json({ access_token: token, refresh_token: token, expires_in: 3600, user: account });
 });
 app.use("/supabase", (_req, res) => res.status(200).json([]));
 app.use(express.static(dist));

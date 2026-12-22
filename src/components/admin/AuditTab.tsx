@@ -51,6 +51,18 @@ const LABELS: Record<string, string> = {
   "quote.request_save": "Ajout d'une demande de devis",
   "quote.request_status": "Statut d'une demande de devis",
   "quote.request_delete": "Suppression d'une demande de devis",
+  "quote.request_accept": "Demande de devis acceptée",
+  "quote.request_refuse": "Demande de devis refusée",
+  "quote.request_link": "Nouveau lien de suivi d'une demande",
+  "quote.pricing": "Tarifs affichés sur le site",
+  "org.access": "Accès d'une école coupé ou rouvert",
+  "org.manager_remove": "Retrait d'un responsable d'école",
+  "school.open": "Ouverture d'un espace école",
+  "school.import": "École : import d'élèves",
+  "school.student_links": "École : liens d'activation",
+  "school.student_update": "École : modification d'un élève",
+  "school.student_remove": "École : retrait d'un élève",
+  "school.student_delete": "École : suppression d'un compte élève",
 };
 
 type Request = (action: string, body: unknown) => Promise<{ entries?: Entry[] }>;

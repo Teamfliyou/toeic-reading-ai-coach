@@ -1,0 +1,144 @@
+/* Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou. */
+/* Site public : vitrine, simulation de devis, suivi. Couleurs : lexora.css. */
+.site .lexora-shell{max-width:1200px;width:100%}
+.site :focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.site-head{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--line)}
+.site-head .lexora-shell{display:flex;align-items:center;gap:28px;min-height:72px}
+.site-head nav{display:flex;gap:4px;margin-left:auto}
+.site-head nav a,.site-login{padding:10px 12px;border-radius:999px;color:var(--ink);font-size:15px;font-weight:600;text-decoration:none;white-space:nowrap}
+.site-head nav a:hover,.site-login:hover{background:var(--track)}
+.site-account{display:flex;align-items:center;gap:6px}
+.site-account .lexora-primary{min-height:44px;padding:0 20px;white-space:nowrap}
+
+.site-hero{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:64px;align-items:center;padding-top:72px;padding-bottom:88px}
+.site .site-hero h1{font-size:clamp(40px,5.4vw,68px);line-height:1.02;letter-spacing:-.035em;font-weight:700;margin:0 0 22px;text-wrap:balance}
+.site-lead{max-width:600px;font-size:18px;line-height:1.6;color:#3E424C;margin:0}
+.site-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+.site-actions .lexora-secondary{min-height:48px;font-size:15px}
+
+.try{padding:32px;border-radius:28px;background:var(--lilac)}
+.try-label{font-size:14px;font-weight:600;margin:0 0 16px}
+.try-question{font-family:"Source Serif 4",Georgia,serif;font-size:26px;line-height:1.4;margin:0 0 24px}
+.try-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.try-options button{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 14px 8px 8px;border:2px solid transparent;border-radius:16px;background:#fff;color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.try-options button:hover{border-color:var(--ink)}
+.try-options button span{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:11px;background:var(--bg);font-family:"Space Grotesk",sans-serif}
+.try-options button[data-result=right]{background:var(--lime)}
+.try-options button[data-result=wrong]{background:var(--badbg);border-color:var(--bad)}
+.try-answer{min-height:104px;margin-top:20px;font-size:15.5px;line-height:1.6}
+
+.site-section{padding-top:88px;padding-bottom:88px}
+.site-section[id],.site-dark[id]{scroll-margin-top:72px}
+.site .site-title{font-size:clamp(30px,3.6vw,44px);line-height:1.1;letter-spacing:-.03em;font-weight:700;margin:0 0 16px;text-wrap:balance}
+.site .site-subtitle{font-size:26px;letter-spacing:-.02em;font-weight:700;margin:56px 0 8px}
+.site-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;margin:32px 0 0;padding:0;list-style:none;counter-reset:step}
+.site-steps li{counter-increment:step;padding-top:20px;border-top:3px solid var(--ink)}
+.site-steps h3{font-size:22px;font-weight:700;margin:0 0 8px}
+.site-steps h3::before{content:counter(step) ". "}
+.site-steps p{margin:0;line-height:1.6;color:#3E424C}
+.site-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 40px;margin:64px 0 0}
+.site-tools div{padding:20px 0;border-top:1px solid var(--line2)}
+.site-tools dt{font-weight:700;font-size:17px;margin-bottom:4px}
+.site-tools dd{margin:0;line-height:1.6;color:#3E424C}
+
+.site-dark{background:var(--ink);color:#fff}
+.site-dark .lexora-shell{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px;align-items:start}
+.site-dark .site-lead{color:#C9CCD4;margin-bottom:32px}
+.site-dark .lexora-primary{background:var(--lime);color:var(--ink)}
+.site-dark .lexora-primary:hover{background:#d4f66e}
+.site-dark :focus-visible{outline-color:var(--lime)}
+.site-dark ul{display:grid;margin:0;padding:0;list-style:none}
+.site-dark li{padding:20px 0;border-top:1px solid #3A3E47;line-height:1.6;color:#C9CCD4}
+.site-dark li strong{display:block;color:#fff;font-size:18px}
+
+.site-solo{display:grid;grid-template-columns:minmax(0,1.4fr) auto minmax(0,1fr);gap:24px 48px;align-items:center;margin-top:28px;padding:32px;border:1px solid var(--line);border-radius:28px;background:#fff}
+.site-solo h3{font-size:22px;font-weight:700;margin:0 0 6px}
+.site-solo p{margin:0;line-height:1.6}
+.site-solo>div:last-child{display:grid;gap:10px;justify-items:start}
+.site-price strong{font-family:"Space Grotesk",sans-serif;font-size:48px;letter-spacing:-.03em}
+
+.sim{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:24px;align-items:start;margin-top:32px}
+.sim-loading{min-height:560px;margin-top:32px}
+.sim-fields{display:grid;gap:36px;padding:32px;border:1px solid var(--line);border-radius:28px;background:#fff}
+.sim fieldset{display:grid;gap:22px;min-width:0;margin:0;padding:0;border:0}
+.sim legend{font-family:"Space Grotesk",sans-serif;font-size:21px;font-weight:700;padding:0;margin-bottom:18px}
+.sim label,.sim-label{font-size:14px;font-weight:600}
+.sim .lexora-admin-input{min-height:48px;font-size:16px;font-weight:500}
+.sim-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.sim-price label{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.sim-price output{font-family:"Space Grotesk",sans-serif;font-size:26px;font-weight:700;white-space:nowrap}
+.sim-price input{width:100%;height:32px;margin:6px 0 0;accent-color:var(--ink);cursor:pointer}
+.sim-range{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.sim-months>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sim-months label{position:relative}
+.sim-months input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.sim-months label span{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 18px;border:1px solid var(--line2);border-radius:999px;font-size:15px}
+.sim-months input:checked+span{background:var(--ink);border-color:var(--ink);color:#fff}
+.sim-months input:focus-visible+span{outline:3px solid var(--ink);outline-offset:3px}
+.sim-months small{font-size:13px;opacity:.8}
+.sim-trap{position:absolute;left:-9999px}
+.sim-result{position:sticky;top:96px;display:grid;gap:18px;padding:32px;border-radius:28px;background:var(--lime)}
+.sim-result p{margin:0}
+.sim-for{font-weight:600;overflow-wrap:anywhere}
+.sim .sim-total{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 10px;margin:6px 0 16px}
+.sim-total strong{font-family:"Space Grotesk",sans-serif;font-size:clamp(36px,4vw,50px);line-height:1.1;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.sim-total span{font-weight:600}
+.sim-result dl{margin:0 0 18px;font-size:15px}
+.sim-result dl div{display:flex;justify-content:space-between;gap:16px;padding:9px 0;border-top:1px solid rgb(21 23 28/.2)}
+.sim-result dd{margin:0;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.sim-result ul{margin:8px 0 14px;padding-left:20px;list-style:disc;font-size:15px;line-height:1.6}
+.sim .sim-small{font-size:13.5px;line-height:1.55}
+.sim-result .lexora-notice{margin:0}
+
+.site-faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:48px;border-top:1px solid var(--line)}
+.site-faq details{padding:18px 0;border-bottom:1px solid var(--line2)}
+.site-faq summary{font-size:17px;font-weight:600;cursor:pointer}
+.site-faq details p{margin:10px 0 0;line-height:1.65;color:#3E424C}
+.site-foot{border-top:1px solid var(--line);padding:32px 0;font-size:14px;color:var(--muted)}
+.site-foot .lexora-shell{display:flex;justify-content:space-between;gap:20px 48px;flex-wrap:wrap}
+.site-foot p{margin:0;max-width:560px;line-height:1.6}
+.site-foot nav{display:flex;flex-wrap:wrap;gap:8px 20px}
+.site-foot a{color:inherit;font-weight:600}
+
+/* Suivi d'une demande */
+.track{max-width:760px!important;display:grid;gap:24px;align-content:start;min-height:70vh}
+.track .site-title{margin:0}
+.track form{display:grid;gap:18px}
+.track form>label{font-size:14px;font-weight:600}
+.track dl{margin:0}
+.track dl div{display:flex;justify-content:space-between;gap:20px;padding:11px 0;border-top:1px solid var(--line)}
+.track dd{margin:0;font-weight:700;text-align:right}
+.track dd del{font-weight:500;color:var(--muted);margin-right:8px}
+.track p.track-lines{margin-bottom:16px}
+.track h2{font-size:22px;font-weight:700;margin:0 0 14px}
+.track-lines{white-space:pre-line;line-height:1.6}
+.track-agree{display:flex;gap:12px;align-items:flex-start;line-height:1.55}
+.track-agree input{width:20px;height:20px;margin-top:2px;flex:none;accent-color:var(--ink)}
+.track-link{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.track .lexora-notice{margin:0}
+
+/* Espace école : écrans de l'administration, sans barre latérale */
+.adm.adm--school{display:block}
+.adm--school .adm-main{max-width:1080px}
+
+@media(max-width:960px){
+  .site-head .lexora-shell{flex-wrap:wrap;gap:4px 12px;padding-top:10px;padding-bottom:8px}
+  .site-account{margin-left:auto}
+  .site-head nav{order:3;flex-basis:100%;margin:0 -12px}
+  .site-hero,.site-dark .lexora-shell,.sim,.site-faq,.site-solo{grid-template-columns:minmax(0,1fr)}
+  .site-hero{gap:40px;padding-top:44px;padding-bottom:56px}
+  .site-section{padding-top:60px;padding-bottom:60px}
+  .site-section[id],.site-dark[id]{scroll-margin-top:110px}
+  .site-dark .lexora-shell,.site-faq{gap:32px}
+  .site-steps{grid-template-columns:minmax(0,1fr);gap:28px}
+  .sim-result{position:static}
+}
+@media(max-width:600px){
+  .site-head nav a{padding:8px 10px;font-size:14px}
+  .site-login{padding:10px 6px;font-size:14px}
+  .site-account .lexora-primary{padding:0 14px;font-size:14px}
+  .site-head .lexora-brand>span:last-child{display:none}
+  .site-tools,.sim-grid{grid-template-columns:minmax(0,1fr)}
+  .try,.sim-fields,.sim-result,.site-solo{padding:22px;border-radius:24px}
+  .try-question{font-size:22px}
+}

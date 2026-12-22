@@ -9,16 +9,35 @@ export const readActivationToken = (hash: string) => hash.match(LINK)?.[1] ?? nu
 
 let token: string | null = null;
 
+// Lien de suivi d'une demande de devis : https://site/#/suivi/<jeton>. Gardé sur l'appareil pour y revenir.
+const TRACKING = /^#\/suivi\/([\w-]{43})$/;
+const TRACKING_KEY = "lernoviq_suivi_devis";
+export const TRACKING_ROUTE = "#/suivi";
+export const trackingUrl = (origin: string, value: string) => `${origin}/${TRACKING_ROUTE}/${value}`;
+let tracking: string | null = null;
+export function currentTrackingToken(): string | null {
+  try { return tracking ?? localStorage.getItem(TRACKING_KEY); } catch { return tracking; }
+}
+export function keepTrackingToken(value: string | null) {
+  tracking = value;
+  try {
+    if (value) localStorage.setItem(TRACKING_KEY, value);
+    else localStorage.removeItem(TRACKING_KEY);
+  } catch { /* Stockage bloqué : le jeton reste en mémoire pour cet onglet. */ }
+}
+
 /**
  * Retire le jeton de l'adresse dès le chargement : il ne reste ni dans l'historique ni dans
  * la mesure d'audience. L'écoute est posée avant toutes les autres (import dans main.tsx).
  */
 function capture(event?: Event) {
   const found = readActivationToken(window.location.hash);
-  if (!found) return;
+  const followed = window.location.hash.match(TRACKING)?.[1];
+  if (!found && !followed) return;
   event?.stopImmediatePropagation();
-  token = found;
-  history.replaceState(null, "", ACTIVATION_ROUTE);
+  if (found) token = found;
+  if (followed) keepTrackingToken(followed);
+  history.replaceState(null, "", found ? ACTIVATION_ROUTE : TRACKING_ROUTE);
   if (event) window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 if (typeof window !== "undefined") {

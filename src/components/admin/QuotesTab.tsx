@@ -2,7 +2,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { adminRequest } from "@/lib/bank/api";
 import { euros, frDate, type Organization } from "@/lib/organizations";
-import { isExpired, QUOTE_STATUS, quoteTotals, type LimitsInfo, type Offer, type Quote, type QuoteData, type QuoteRequest, type QuoteSettings, type QuoteStatus, type RequestStatus } from "@/lib/quotes";
+import { accessMailto, isExpired, offerFor, QUOTE_STATUS, quoteTotals, requestStep, type LimitsInfo, type Offer, type Quote, type QuoteData, type QuoteRequest, type QuoteSettings, type QuoteStatus, type RequestStatus, type SitePricing } from "@/lib/quotes";
+import { trackingUrl } from "@/lib/activation";
+import CopyButton from "./CopyButton";
+import PricingForm from "./PricingForm";
 import QuoteEditor from "./QuoteEditor";
 import QuoteOffers from "./QuoteOffers";
 import QuoteRequests from "./QuoteRequests";
@@ -21,9 +24,12 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
   const [settings, setSettings] = useState<QuoteSettings | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [limits, setLimits] = useState<LimitsInfo | null>(null);
-  const [view, setView] = useState<"list" | "offers" | "settings">(start?.mode === "offer" ? "offers" : "list");
+  const [view, setView] = useState<"list" | "offers" | "pricing" | "settings">(start?.mode === "offer" ? "offers" : "list");
   const [stage, setStage] = useState<Stage | null>(null);
   const [requests, setRequests] = useState<QuoteRequest[]>([]);
+  const [pricing, setPricing] = useState<SitePricing | null>(null);
+  // Lien à transmettre à l'école ; affiché une seule fois.
+  const [access, setAccess] = useState<{ request: QuoteRequest; url: string; title: string; overBudget: boolean } | null>(null);
   const [requestsError, setRequestsError] = useState("");
   // Brouillon ouvert avant de compléter l'entreprise : il est mis à jour, puis rouvert.
   const [completing, setCompleting] = useState<Quote | null>(null);
@@ -36,7 +42,8 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
-    const data = await adminRequest<{ quotes: Quote[]; settings: QuoteSettings; requests: QuoteRequest[]; requestsError: string }>("quotes");
+    const data = await adminRequest<{ quotes: Quote[]; settings: QuoteSettings; requests: QuoteRequest[]; requestsError: string; pricing: SitePricing }>("quotes");
+    setPricing(data.pricing);
     setRequests(data.requests);
     setRequestsError(data.requestsError);
     setQuotes(data.quotes);
@@ -60,6 +67,23 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
   }
   const addRequest = (request: object) => act(async () => { await adminRequest("quote-request-save", request); await load(); });
   const requestStatus = (r: QuoteRequest, status: RequestStatus) => void act(async () => { await adminRequest("quote-request-status", { requestId: r.id, status }); await load(); });
+  const showLink = (request: QuoteRequest, token: string, title: string, limitCents = 0) => setAccess({
+    request, title, url: trackingUrl(window.location.origin, token),
+    overBudget: Boolean(limits && limitCents && limits.maxCents + limitCents * (request.students ?? 0) > limits.siteEffectiveCents),
+  });
+  const acceptRequest = (r: QuoteRequest) => {
+    if (!window.confirm(`Accepter la demande de ${r.client} ? Vérifiez que ${r.contact || "cette personne"} (${r.email}) représente bien l'établissement : cette personne pourra valider le devis et ouvrir l'espace de l'école.`)) return;
+    void act(async () => {
+      const { number, token } = await adminRequest<{ number: string; token: string }>("quote-request-accept", { requestId: r.id });
+      showLink(r, token, `Demande acceptée, devis ${number} créé.`, offerFor(r.priceCents ?? 0, pricing?.aiPct ?? 0, limits?.costs.explain ?? 0).limitCents);
+      setStage("requests");
+      await load();
+    });
+  };
+  const refuseRequest = (r: QuoteRequest, reply: string) => act(async () => { await adminRequest("quote-request-refuse", { requestId: r.id, reply }); setStage("requests"); await load(); });
+  const linkRequest = (r: QuoteRequest) => void act(async () => { showLink(r, (await adminRequest<{ token: string }>("quote-request-link", { requestId: r.id })).token, "Nouveau lien créé."); });
+  const quoteRequest = (request: QuoteRequest) => setEdit({ id: null, organizationId: null, data: null, request,
+    offer: request.priceCents !== null && pricing && limits ? offerFor(request.priceCents, pricing.aiPct, limits.costs.explain) : null });
   const removeRequest = (r: QuoteRequest) => {
     if (window.confirm(`Supprimer définitivement la demande de ${r.client} ?`)) void act(async () => { await adminRequest("quote-request-delete", { requestId: r.id }); await load(); });
   };
@@ -89,10 +113,15 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
   };
 
   const alert = error && <p role="alert" className="lexora-notice adm-flush">{error}</p>;
-  if (!quotes || !settings || !limits) return alert || <p className="lexora-muted" role="status">Chargement des devis…</p>;
+  if (!quotes || !settings || !limits || !pricing) return alert || <p className="lexora-muted" role="status">Chargement des devis…</p>;
 
   if (edit) return <QuoteEditor initial={edit.data} offer={edit.offer ?? null} organizationId={edit.organizationId} quoteId={edit.id} settings={settings} organizations={organizations} limits={limits} request={edit.request}
-    onCancel={() => setEdit(null)} onSaved={async (id, warning) => { await load(); setEdit(null); setNotice(""); setError(warning); setStage(null); setOpen(id); }} />;
+    onCancel={() => setEdit(null)} onSaved={async (id, warning, token) => {
+      const request = edit.request;
+      await load();
+      setEdit(null); setNotice(""); setError(warning); setStage(null);
+      if (request && token) showLink(request, token, "Devis proposé."); else setOpen(id);
+    }} />;
 
   const current = quotes.find((q) => q.id === open);
   if (current) return <QuoteSheet quote={current} busy={busy} error={error} notice={notice} onBack={() => { setOpen(null); setError(""); setNotice(""); }}
@@ -100,13 +129,13 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
     onEdit={() => setEdit({ id: current.id, organizationId: current.organizationId, data: current.data })}
     onDuplicate={() => setEdit({ id: null, organizationId: current.organizationId, data: current.data })} onDelete={() => remove(current)} />;
 
-  const waiting = requests.filter((r) => !r.quoteId && r.status !== "closed").length;
+  const waiting = requests.filter((r) => requestStep(r) === "todo").length;
   const count = (status: QuoteStatus) => quotes.filter((q) => q.status === status).length;
   const total = (status: QuoteStatus) => quotes.filter((q) => q.status === status).reduce((sum, q) => sum + quoteTotals(q.data).total, 0);
   const shown: Stage = stage ?? (waiting > 0 || quotes.length === 0 ? "requests" : "all");
   const listed = shown === "all" ? quotes : quotes.filter((q) => q.status === shown);
   const stages: [Stage, string, number][] = [
-    ["requests", "Demandes en cours", waiting], ["draft", "À envoyer", count("draft")], ["sent", "En attente de réponse", count("sent")],
+    ["requests", "Demandes à traiter", waiting], ["draft", "À envoyer", count("draft")], ["sent", "En attente de réponse", count("sent")],
     ["accepted", "Acceptés", count("accepted")], ["refused", "Refusés", count("refused")], ["all", "Tous les devis", quotes.length],
   ];
   const go = (next: typeof view) => { setAddCents(undefined); setCompleting(null); setNotice(""); setView(next); };
@@ -116,13 +145,19 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
         <div className="adm-views" role="group" aria-label="Sections des devis">
           <button type="button" aria-pressed={view === "list"} onClick={() => go("list")}>Suivi</button>
           <button type="button" aria-pressed={view === "offers"} onClick={() => go("offers")}>Offres et prix</button>
+          <button type="button" aria-pressed={view === "pricing"} onClick={() => go("pricing")}>Tarifs du site</button>
           <button type="button" aria-pressed={view === "settings"} onClick={() => go("settings")}>Mon entreprise</button>
         </div>
         <button type="button" className="lexora-primary adm-push" onClick={() => create(null)}>Créer un devis</button>
       </div>
       {alert}
       {notice && <p role="status" className="adm-success adm-flush">{notice}</p>}
-      {view === "settings" ? <QuoteSettingsForm settings={settings} start={completing?.data.company} onSaved={(s) => void companySaved(s)} />
+      {access && <div role="status" className="adm-success adm-stack">
+        <span className="adm-row-main"><strong>{access.title}</strong><span>{access.request.client} voit la réponse sur sa page de suivi. Vous pouvez aussi lui envoyer ce lien : <code className="adm-break">{access.url}</code></span></span>
+        {access.overBudget && <span>Avec cette école, le budget IA promis aux élèves dépasse le plafond mensuel du site. Augmentez-le dans « Limites et coûts » avant qu'elle commence.</span>}
+        <span className="adm-row-actions"><a className="lexora-secondary" href={accessMailto(access.request, access.url)}>Préparer l'e-mail</a><CopyButton text={access.url} /><button type="button" className="adm-btn" onClick={() => setAccess(null)}>Fermer</button></span>
+      </div>}
+      {view === "pricing" ? <PricingForm pricing={pricing} limits={limits} onSaved={setPricing} /> : view === "settings" ? <QuoteSettingsForm settings={settings} start={completing?.data.company} onSaved={(s) => void companySaved(s)} />
         : view === "offers" ? <QuoteOffers settings={settings} limits={limits} addCents={addCents} onSaved={setSettings} onChoose={(offer) => create(offer)} /> : <>
         <div className="adm-stats">
           <div className="adm-stat adm-stat--money" data-tone="lime"><strong>{euros(total("accepted"))}</strong><span>acceptés</span></div>
@@ -134,7 +169,7 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
         </div>
         {shown === "requests" ? (requestsError ? <p role="alert" className="lexora-notice adm-flush">{requestsError}</p>
           : <QuoteRequests requests={requests} busy={busy} onAdd={addRequest} onStatus={requestStatus} onDelete={removeRequest}
-            onQuote={(request) => setEdit({ id: null, organizationId: null, data: null, request })} />)
+            onAccept={acceptRequest} onRefuse={refuseRequest} onLink={linkRequest} onOpen={(id) => { setNotice(""); setOpen(id); }} onQuote={quoteRequest} />)
         : <section className="lexora-card" aria-label="Liste des devis">
           {listed.length === 0 && <p className="lexora-muted adm-flush">Aucun devis à cette étape.</p>}
           {listed.map((q) => (

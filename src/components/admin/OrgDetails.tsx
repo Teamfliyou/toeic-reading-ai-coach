@@ -48,7 +48,7 @@ export default function OrgDetails({ organization: o, onChange, onDeleted }: { o
       </div>
       <label>Adresse de facturation<textarea rows={2} maxLength={400} {...field("address")} /></label>
       <label>Notes internes<textarea rows={4} maxLength={4000} placeholder="Visibles uniquement par les administrateurs" {...field("notes")} /></label>
-      <p className="lexora-subtle adm-flush">Le statut et le nombre de places servent à votre suivi : ils ne bloquent pas l'accès des élèves.</p>
+      <p className="lexora-subtle adm-flush">Les statuts « En pause » et « Terminée » coupent l'accès de l'école et des élèves qu'elle a inscrits. L'école ne peut pas dépasser le nombre de places ; vous, si.</p>
       <div className="adm-actions">
         {saved && <span role="status" className="adm-tag" data-tone="ok">Enregistré</span>}
         <button className="lexora-primary" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>

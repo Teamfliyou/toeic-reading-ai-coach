@@ -28,13 +28,43 @@ export const QUOTE_STATUS: Record<QuoteStatus, string> = { draft: "Brouillon", s
 /** Devis envoyé dont la date de validité est passée : à relancer. */
 export const isExpired = (q: Pick<Quote, "status" | "data">, now = today()) => q.status === "sent" && q.data.validUntil < now;
 
-export type RequestStatus = "new" | "in_progress" | "closed";
+/** Tarifs du site, réglés par l'administration. */
+export interface SitePricing {
+  soloCents: number; soloNote: string; minCents: number; maxCents: number; defaultCents: number; aiPct: number; commitments: { months: number; pct: number }[];
+}
+
+export type RequestStatus = "new" | "in_progress" | "refused" | "closed";
 /** Demande de devis reçue du site ou notée par l'administration. */
 export interface QuoteRequest {
   id: string; client: string; contact: string; email: string; phone: string; students: number | null; months: number | null; message: string;
   status: RequestStatus; source: "site" | "admin"; quoteId: string | null; createdAt: string;
+  kind: "" | "school" | "administration" | "company" | "other"; priceCents: number | null; discountPct: number; reply: string;
+  /** Date à laquelle l'école a validé le devis et ouvert son espace. */
+  claimedAt: string | null; quoteStatus: QuoteStatus | null;
 }
-export const REQUEST_STATUS: Record<RequestStatus, string> = { new: "Nouvelle", in_progress: "En cours", closed: "Sans suite" };
+export const REQUEST_STATUS: Record<RequestStatus, string> = { new: "Nouvelle", in_progress: "En cours", refused: "Refusée", closed: "Sans suite" };
+
+export type RequestStep = "todo" | "waiting" | "open" | "done";
+/** À traiter, en attente de l'école, espace ouvert, ou terminée. */
+export function requestStep(r: Pick<QuoteRequest, "status" | "quoteStatus" | "claimedAt">): RequestStep {
+  if (r.claimedAt) return "open";
+  if (r.status === "refused" || r.status === "closed" || r.quoteStatus === "refused") return "done";
+  return r.quoteStatus === "sent" || r.quoteStatus === "accepted" ? "waiting" : "todo";
+}
+/** Une demande complète peut être acceptée telle quelle ; sinon, il faut faire le devis. */
+export const canAccept = (r: QuoteRequest) => !r.quoteId && Boolean(r.email && r.students && r.months) && r.priceCents !== null;
+
+/** Prix choisi par l'école → budget IA et frais de service, selon la répartition des tarifs du site. */
+export function offerFor(priceCents: number, aiPct: number, explainCost: number): Offer {
+  const limitCents = Math.round((priceCents * aiPct) / 100);
+  const { byBudget } = capacity(limitCents, explainCost, 1);
+  return { name: "", limitCents, feeCents: priceCents - limitCents, daily: Math.min(100, Math.max(5, Math.floor(byBudget / 150) * 5)) };
+}
+/** E-mail prêt à envoyer avec le lien où l'école valide son devis. */
+export function accessMailto(r: Pick<QuoteRequest, "client" | "contact" | "email">, url: string) {
+  const body = `Bonjour${r.contact ? ` ${r.contact}` : ""},\n\nVotre devis Lernoviq pour ${r.client} est prêt. Ouvrez ce lien pour le consulter, l'accepter et ouvrir l'espace de votre établissement :\n${url}\n\nCe lien est personnel.\n\nCordialement,\nLernoviq`;
+  return `mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent("Votre devis Lernoviq")}&body=${encodeURIComponent(body)}`;
+}
 
 export const emptyCompany = (): Company => ({ name: "", legal: "", address: "", siret: "", vatNumber: "", email: "", phone: "", website: "", bank: "" });
 /** Émetteur proposé tant qu'aucune entreprise n'est enregistrée : un devis ne doit jamais bloquer là-dessus. */
@@ -64,10 +94,12 @@ export function roundDown(n: number) {
 }
 
 /** Texte de l'offre proposé dans le devis. */
-export function offerText(limitCents: number, info: Pick<LimitsInfo, "costs" | "daily">) {
+/** `hideBudget` : pour une école venue du site, qui voit un prix global et non la part réservée à l'IA. */
+export function offerText(limitCents: number, info: Pick<LimitsInfo, "costs" | "daily">, hideBudget = false) {
   const access = "Accès illimité aux exercices, examens blancs, révisions, vocabulaire et suivi des progrès.";
   if (limitCents === 0) return `${access}\nSans coach IA.`;
   const n = roundDown(capacity(limitCents, info.costs.explain, info.daily).count);
+  if (hideBudget) return `${access}\nCoach IA : environ ${n.toLocaleString("fr-FR")} explications d'erreurs par élève et par mois, ${info.daily} par jour au maximum.`;
   return `${access}\nCoach IA : ${centsText(limitCents)} € de budget par élève et par mois, soit environ ${n.toLocaleString("fr-FR")} explications d'erreurs.`;
 }
 

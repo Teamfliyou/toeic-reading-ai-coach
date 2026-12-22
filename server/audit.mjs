@@ -51,6 +51,18 @@ export const AUDIT_ACTIONS = [
   "quote.request_save",
   "quote.request_status",
   "quote.request_delete",
+  "quote.request_accept",
+  "quote.request_refuse",
+  "quote.request_link",
+  "quote.pricing",
+  "org.access",
+  "org.manager_remove",
+  "school.open",
+  "school.import",
+  "school.student_links",
+  "school.student_update",
+  "school.student_remove",
+  "school.student_delete",
 ];
 
 function config() {

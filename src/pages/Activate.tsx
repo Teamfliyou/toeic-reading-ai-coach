@@ -54,10 +54,10 @@ export default function Activate() {
         <h1 className="lexora-heading" style={{ fontSize: 38 }}>{done ? "Votre compte est prêt" : account?.firstName ? `Bienvenue ${account.firstName}` : "Activer mon compte"}</h1>
         {done ? <>
           <p className="lexora-muted">Votre mot de passe est enregistré. Utilisez-le avec l'adresse <strong>{account?.email}</strong> pour vous connecter.</p>
-          <div><a className="lexora-primary" href="#/">Aller à la connexion</a></div>
+          <div><a className="lexora-primary" href="#/connexion">Aller à la connexion</a></div>
         </> : blocked ? <>
           <p role="alert" className="lexora-notice">{blocked}</p>
-          <div><a className="lexora-secondary" href="#/">J'ai déjà un mot de passe</a></div>
+          <div><a className="lexora-secondary" href="#/connexion">J'ai déjà un mot de passe</a></div>
         </> : !account ? <p className="lexora-muted" role="status">Vérification du lien…</p> : <>
           <p className="lexora-muted">Choisissez votre mot de passe pour ouvrir votre compte. Vous seul le connaîtrez.</p>
           <form className="lexora-card" onSubmit={submit} style={{ display: "grid", gap: 14, marginTop: 18 }} noValidate>
