@@ -1,8 +1,9 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useState, type FormEvent } from "react";
 import { useAuth } from "@/lib/AuthContext";
 import "@/pages/lexora.css";
 
-type Mode = "signin" | "signup" | "reset";
+type Mode = "signin" | "signup" | "reset" | "newpassword";
 
 const MIN_PASSWORD = 8;
 
@@ -12,16 +13,17 @@ const MIN_PASSWORD = 8;
  * cet appareil ; décochée, elle disparaît à la fermeture de l'onglet.
  */
 export default function AuthGate() {
-  const { signIn, signUp, resetPassword } = useAuth();
-  const [mode, setMode] = useState<Mode>("signin");
+  const { signIn, signUp, resetPassword, recovering, saveNewPassword, cancelRecovery, linkError } = useAuth();
+  const [mode, setMode] = useState<Mode>(recovering ? "newpassword" : linkError ? "reset" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(linkError);
   const [notice, setNotice] = useState<string | null>(null);
 
   const switchMode = (next: Mode) => {
+    if (mode === "newpassword") cancelRecovery();
     setMode(next);
     setError(null);
     setNotice(null);
@@ -32,7 +34,7 @@ export default function AuthGate() {
     if (busy) return;
     setError(null);
     setNotice(null);
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
+    if (mode !== "newpassword" && !/^\S+@\S+\.\S+$/.test(email.trim())) {
       setError("Saisissez une adresse e-mail valide.");
       return;
     }
@@ -51,6 +53,8 @@ export default function AuthGate() {
           setMode("signin");
           setPassword("");
         }
+      } else if (mode === "newpassword") {
+        await saveNewPassword(password);
       } else {
         await resetPassword(email);
         setNotice("Si un compte existe avec cette adresse, un lien de réinitialisation vient d'être envoyé.");
@@ -62,8 +66,8 @@ export default function AuthGate() {
     }
   }
 
-  const title = mode === "signin" ? "Connexion" : mode === "signup" ? "Créer mon compte" : "Mot de passe oublié";
-  const action = mode === "signin" ? "Se connecter →" : mode === "signup" ? "Créer mon compte →" : "Envoyer le lien";
+  const title = mode === "signin" ? "Connexion" : mode === "signup" ? "Créer mon compte" : mode === "newpassword" ? "Nouveau mot de passe" : "Mot de passe oublié";
+  const action = mode === "signin" ? "Se connecter →" : mode === "signup" ? "Créer mon compte →" : mode === "newpassword" ? "Enregistrer et me connecter →" : "Envoyer le lien";
 
   return (
     <div className="lexora-page">
@@ -77,21 +81,25 @@ export default function AuthGate() {
         <p className="lexora-muted">
           {mode === "reset"
             ? "Indiquez votre adresse : nous vous envoyons un lien pour choisir un nouveau mot de passe."
+            : mode === "newpassword"
+            ? "Choisissez le mot de passe que vous utiliserez désormais pour vous connecter."
+            : mode === "signup"
+            ? "Créez votre compte pour retrouver vos progrès, vos erreurs et votre coach personnel."
             : "Connectez-vous pour retrouver vos progrès, vos erreurs et votre coach personnel sur tous vos appareils."}
         </p>
 
         <form className="lexora-card" onSubmit={submit} style={{ display: "grid", gap: 14, marginTop: 18 }} noValidate>
-          <label className="lexora-muted" htmlFor="gate-email">Adresse e-mail
+          {mode !== "newpassword" && <label className="lexora-muted" htmlFor="gate-email">Adresse e-mail
             <input id="gate-email" className="lexora-admin-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)}
               autoComplete="email" spellCheck={false} placeholder="vous@exemple.com" required />
-          </label>
+          </label>}
           {mode !== "reset" && (
             <label className="lexora-muted" htmlFor="gate-password">Mot de passe
               <input id="gate-password" className="lexora-admin-input" type="password" value={password} onChange={(e) => setPassword(e.target.value)}
                 autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder="8 caractères minimum" required />
             </label>
           )}
-          {mode !== "reset" && (
+          {(mode === "signin" || mode === "signup") && (
             <label style={{ display: "flex", gap: 10, alignItems: "flex-start", fontSize: 14 }}>
               <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} style={{ marginTop: 3 }} />
               <span>Rester connecté sur cet appareil

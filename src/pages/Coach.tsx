@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import TopNav from "@/components/TopNav";
 import CourseView from "@/components/CourseView";
@@ -73,7 +74,7 @@ export default function Coach() {
         <p className="lexora-eyebrow">Mon professeur personnel</p>
         <h1 className="lexora-heading">Mon coach</h1>
         <p className="lexora-muted">
-          Chaque erreur est enregistrée. Quand les mêmes pièges reviennent, ton professeur les analyse et rédige un cours fait pour toi.
+          Chaque erreur est enregistrée. Quand les mêmes pièges reviennent, votre professeur les analyse et rédige un cours fait pour vous.
         </p>
 
         {opened ? (
@@ -86,20 +87,20 @@ export default function Coach() {
           </>
         ) : (
           <>
-            <section className="lexora-stats" aria-label="Bilan" style={{ gridTemplateColumns: "repeat(3,minmax(0,1fr))" }}>
+            <section className="lexora-stats" aria-label="Bilan">
               <div className="lexora-card"><p className="lexora-statlabel">Erreurs analysées (60 j)</p><p className="lexora-statvalue">{analysed}</p></div>
               <div className="lexora-card"><p className="lexora-statlabel">Thèmes récurrents</p><p className="lexora-statvalue">{recurring.length}</p></div>
               <div className="lexora-card"><p className="lexora-statlabel">Cours dédiés</p><p className="lexora-statvalue">{courses.length}</p></div>
             </section>
 
             {error && <p role="alert" className="lexora-notice">{error}</p>}
-            {!online && <p role="status" className="lexora-notice">Hors ligne : tes cours déjà créés restent lisibles, mais un nouveau cours demande une connexion.</p>}
+            {!online && <p role="status" className="lexora-notice">Hors ligne : vos cours déjà créés restent lisibles, mais un nouveau cours demande une connexion.</p>}
 
             {themes.length === 0 ? (
               <section className="lexora-hero" style={{ marginTop: 10 }}>
                 <div>
                   <h2>Pas encore assez d'erreurs à analyser</h2>
-                  <p className="lexora-muted">Fais quelques séries d'exercices : dès qu'un type de piège revient, ton coach te proposera un cours dédié.</p>
+                  <p className="lexora-muted">Faites quelques séries d'exercices : dès qu'un type de piège revient, votre coach vous proposera un cours dédié.</p>
                 </div>
                 <a className="lexora-primary" href="#/adaptive">S'entraîner →</a>
               </section>
@@ -121,7 +122,7 @@ export default function Coach() {
                         </p>
                         {course && (
                           <p className="lexora-subtle" style={{ margin: "6px 0 0" }}>
-                            Cours du {dateFr(course.createdAt)}{fresh >= 3 ? ` · ${fresh} nouvelles erreurs depuis : pense à l'actualiser` : ""}
+                            Cours du {dateFr(course.createdAt)}{fresh >= 3 ? ` · ${fresh} nouvelles erreurs depuis : pensez à l'actualiser` : ""}
                           </p>
                         )}
                       </div>
@@ -131,7 +132,7 @@ export default function Coach() {
                           {working ? "Rédaction en cours…" : course ? "Actualiser le cours" : "Générer mon cours dédié →"}
                         </button>
                       </div>
-                      {working && <p role="status" className="lexora-subtle" style={{ gridColumn: "1 / -1", margin: 0 }}>Ton professeur analyse tes erreurs et prépare le cours (10 à 30 secondes)…</p>}
+                      {working && <p role="status" className="lexora-subtle" style={{ gridColumn: "1 / -1", margin: 0 }}>Votre professeur analyse vos erreurs et prépare le cours (10 à 30 secondes)…</p>}
                     </div>
                   );
                 })}

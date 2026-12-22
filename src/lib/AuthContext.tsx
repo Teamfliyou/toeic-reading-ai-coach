@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import {
   createContext,
   useCallback,
@@ -15,6 +16,8 @@ import {
   signUp as apiSignUp,
   resetPassword as apiResetPassword,
   getAccessToken,
+  openRedirectSession,
+  takeAuthRedirect,
   type AuthSession,
 } from "./supabaseAuth";
 
@@ -30,20 +33,41 @@ interface AuthContextValue {
   signUp: (email: string, password: string, remember?: boolean) => Promise<{ needsConfirmation: boolean }>;
   resetPassword: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Vrai après un clic sur le lien « mot de passe oublié » : l'élève doit choisir un nouveau mot de passe. */
+  recovering: boolean;
+  saveNewPassword: (password: string) => Promise<void>;
+  cancelRecovery: () => void;
+  /** Lien d'e-mail expiré ou invalide : message à afficher sur l'écran de connexion. */
+  linkError: string | null;
 }
+
+// Lu une seule fois au chargement : l'adresse est nettoyée avant le premier rendu.
+const redirect = takeAuthRedirect();
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(() => getSession());
   const [isOpen, setIsOpen] = useState(false);
+  const [recovery, setRecovery] = useState(redirect?.kind === "recovery" ? redirect : null);
+  const [linkError, setLinkError] = useState(redirect?.kind === "error" ? redirect.message : null);
 
   useEffect(() => onAuthChange(setSession), []);
   // Au démarrage, renouvelle un jeton périmé : une session « mémorisée » depuis
   // longtemps est ainsi validée (ou fermée) avant le premier appel au coach.
   useEffect(() => {
     void getAccessToken();
+    if (redirect?.kind === "signup") {
+      openRedirectSession(redirect).catch(() => setLinkError("Ce lien n'est plus valide. Connectez-vous avec votre mot de passe."));
+    }
   }, []);
+
+  const saveNewPassword = useCallback(async (password: string) => {
+    if (!recovery) return;
+    await openRedirectSession(recovery, password);
+    setRecovery(null);
+  }, [recovery]);
+  const cancelRecovery = useCallback(() => setRecovery(null), []);
 
   const signIn = useCallback(async (email: string, password: string, remember = true) => {
     await apiSignIn(email, password, remember);
@@ -75,6 +99,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         signUp,
         resetPassword,
         signOut,
+        recovering: recovery !== null,
+        saveNewPassword,
+        cancelRecovery,
+        linkError,
       }}
     >
       {children}

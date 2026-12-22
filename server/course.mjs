@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Cours dédié à une erreur récurrente de l'élève.
 //
 // Le client envoie la catégorie d'erreur et quelques réponses fausses récentes
@@ -19,6 +20,7 @@ export const MAX_MISTAKES = 8;
 const SYSTEM_PROMPT = `Tu es un professeur particulier d'anglais, expert du TOEIC Reading, patient et bienveillant. Un élève fait régulièrement la même famille d'erreurs. À partir de ses vraies réponses fausses, tu analyses SON schéma d'erreurs puis tu rédiges un cours dédié, concret et progressif pour le corriger.
 
 Règles strictes :
+- Vouvoie toujours l'élève.
 - Écris tout en français, sauf les exemples et les exercices qui sont en anglais.
 - Appuie-toi sur les erreurs fournies : cite les pièges précis dans lesquels l'élève tombe, sans recopier les énoncés en entier.
 - Pas de jargon inutile ; chaque règle est suivie d'un exemple anglais traduit.

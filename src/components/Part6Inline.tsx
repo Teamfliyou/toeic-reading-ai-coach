@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   AiExplanation as AiExplanationData,
@@ -9,6 +10,7 @@ import InlineSelect, { type BlankState } from "./InlineSelect";
 import AiExplanation from "./AiExplanation";
 import ScoreBoard from "./ScoreBoard";
 import { recordAnswer } from "@/lib/tracker";
+import { revealTop } from "@/lib/scroll";
 import { OFFLINE_AI_MESSAGE } from "@/lib/online";
 import { startLesson, completeLesson, failLesson, type GeneratedLesson } from "@/lib/lessons";
 import { getAccessToken } from "@/lib/supabaseAuth";
@@ -51,6 +53,8 @@ export default function Part6Inline({
   const [finished, setFinished] = useState(false);
   const [expl, setExpl] = useState<ActiveExplanation | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => revealTop(topRef.current), [passageIndex, finished]);
 
   const groups = useMemo(
     () =>
@@ -295,7 +299,7 @@ export default function Part6Inline({
   }
 
   return (
-    <div className="mx-auto w-full max-w-4xl">
+    <div ref={topRef} className="mx-auto w-full max-w-4xl scroll-mt-4">
       <div className="mb-5 flex items-center justify-between gap-3">
         <span className="chip">
           Texte {passageIndex + 1} sur {groups.length}

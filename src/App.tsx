@@ -1,9 +1,11 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import "@/pages/phase2.css";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import type { Part } from "@/lib/types";
 import { SettingsProvider } from "@/lib/SettingsContext";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
 import AuthGate from "@/components/AuthGate";
+import ErrorBoundary from "@/components/ErrorBoundary";
 const Coach = lazy(() => import("@/pages/Coach"));
 import SettingsModal from "@/components/SettingsModal";
 import Dashboard from "@/pages/Dashboard";
@@ -58,7 +60,9 @@ function useRouteAnnouncements(hash: string, firstRender: { current: boolean }) 
     }
     const main = document.querySelector<HTMLElement>("main");
     main?.setAttribute("tabindex", "-1");
-    main?.focus({ preventScroll: false });
+    // Le focus ne doit pas faire défiler la page : le menu resterait caché au-dessus.
+    main?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }, [hash, firstRender]);
 }
 
@@ -91,11 +95,11 @@ function useHashRoute() {
 
 /** Contenu de l'application, réservé aux comptes connectés (l'administration a sa propre connexion). */
 function Shell({ hash }: { hash: string }) {
-  const { enabled, session } = useAuth();
+  const { enabled, session, recovering } = useAuth();
   const firstRender = useRef(true);
   useRouteAnnouncements(hash, firstRender);
   const isAdminRoute = hash === "#/admin";
-  const locked = enabled && !session && !isAdminRoute;
+  const locked = enabled && (recovering || (!session && !isAdminRoute));
   useEffect(() => {
     if (!locked) startTracking();
   }, [locked]);
@@ -135,7 +139,7 @@ function Shell({ hash }: { hash: string }) {
   return (
     <>
       <SkipLink />
-      {content}
+      <ErrorBoundary resetKey={hash}>{content}</ErrorBoundary>
       <MobileTabBar hash={hash} />
       <OfflineBanner />
       <SettingsModal />

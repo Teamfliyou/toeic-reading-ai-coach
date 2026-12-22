@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useEffect, useState } from "react";
 import { PARTS } from "@/lib/parts";
 import TopNav from "@/components/TopNav";
@@ -7,7 +8,6 @@ import type { ReviewCard } from "@/lib/srs";
 import { readDiagnostic, type DiagnosticResult } from "./Diagnostic";
 import "./lexora.css";
 import "./phase2.css";
-import { readLessons } from "@/lib/lessons";
 import GoalSummary from "@/components/GoalSummary";
 import { answeredToday, daysUntil, latestExamScore } from "@/lib/goals";
 import { readExamHistory, readGoals } from "@/lib/goalsStore";
@@ -29,7 +29,6 @@ export default function Dashboard() {
     fetch("/api/health").then(r => r.json()).then((d: { aiReady?: boolean }) => setAiReady(Boolean(d.aiReady))).catch(() => setAiReady(false));
     return () => window.removeEventListener(DATA_EVENT, refresh);
   }, []);
-  const lessonCount = readLessons().filter(l => l.status === "ready").length;
   const attempted = history.reduce((total, session) => total + session.total, 0);
   const correct = history.reduce((total, session) => total + session.correct, 0);
   const average = attempted ? Math.round(correct / attempted * 100) : null;
@@ -43,7 +42,8 @@ export default function Dashboard() {
   const lastExam = latestExamScore(readExamHistory());
   const target = goals.targetScore;
   const ringLen = lastExam ? Math.round(339 * Math.min(1, lastExam / 495)) : 0;
-  const dateLabel = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  const today = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  const dateLabel = today.charAt(0).toUpperCase() + today.slice(1);
   const todayIdx = (new Date().getDay() + 6) % 7;
   const examLabel = daysLeft === null ? "Fixer ma date d'examen" : daysLeft === 0 ? "Examen aujourd'hui" : daysLeft < 0 ? "Examen passé" : `Examen dans ${daysLeft} jours · J-${daysLeft}`;
   const scoreMessage = lastExam === null
@@ -58,7 +58,7 @@ export default function Dashboard() {
     <main className="lexora-shell lexora-content">
       <div className="lexora-actions" style={{ alignItems: "flex-end" }}>
         <div>
-          <p className="lexora-eyebrow" style={{ textTransform: "capitalize" }}>{dateLabel}</p>
+          <p className="lexora-eyebrow">{dateLabel}</p>
           <h1 className="lexora-heading" style={{ marginBottom: 0 }}>{todayCount >= goals.dailyGoal ? "Objectif du jour atteint, bravo !" : "On garde le rythme ?"}</h1>
         </div>
         <a className="lexora-secondary" href="#/goals">{examLabel}</a>
@@ -71,7 +71,7 @@ export default function Dashboard() {
           <div className="lexora-blocks">
             <div className="lexora-block"><b>1 · Entraînement</b><span>Séance adaptative</span><small>Ciblée sur vos erreurs</small></div>
             <div className="lexora-block"><b style={{ color: "#CBBEFF" }}>2 · Révisions</b><span>Vos erreurs à revoir</span><small>{dueCount} carte{dueCount > 1 ? "s" : ""}</small></div>
-            <div className="lexora-block"><b style={{ color: "#fff" }}>3 · Leçons</b><span>Écrites par le coach</span><small>{lessonCount} disponible{lessonCount > 1 ? "s" : ""}</small></div>
+            <div className="lexora-block"><b style={{ color: "#fff" }}>3 · Leçons</b><span>Cours et exercices</span><small>Grammaire et vocabulaire</small></div>
           </div>
           <div className="lexora-actions" style={{ justifyContent: "flex-start", gap: 16 }}>
             <a className="lexora-primary" href={diagnostic ? "#/adaptive" : "#/diagnostic"}>{diagnostic ? "Commencer la séance" : "Commencer le diagnostic"} {arrow}</a>
@@ -82,7 +82,7 @@ export default function Dashboard() {
           <div className="lexora-card lexora-ring">
             <svg role="img" aria-label={lastExam ? `Score estimé ${lastExam} sur 495` : "Aucun examen blanc passé"} width="128" height="128" viewBox="0 0 128 128" style={{ flexShrink: 0 }}>
               <circle cx="64" cy="64" r="54" fill="none" stroke="#EEECE4" strokeWidth="14" />
-              <circle cx="64" cy="64" r="54" fill="none" stroke="#15171C" strokeWidth="14" strokeLinecap="round" strokeDasharray={`${ringLen} 340`} transform="rotate(-90 64 64)" />
+              {ringLen > 0 && <circle cx="64" cy="64" r="54" fill="none" stroke="#15171C" strokeWidth="14" strokeLinecap="round" strokeDasharray={`${ringLen} 340`} transform="rotate(-90 64 64)" />}
               <text x="64" y="64" textAnchor="middle" fontFamily="Space Grotesk, sans-serif" fontSize="30" fontWeight="700" fill="#15171C">{lastExam ?? "—"}</text>
               <text x="64" y="86" textAnchor="middle" fontFamily="Inter, sans-serif" fontSize="12" fill="#5B5F6A">/ 495</text>
             </svg>
@@ -99,7 +99,7 @@ export default function Dashboard() {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: 8 }}>
               {DAY_LABELS.map((label, i) => {
-                const done = i < todayIdx ? i >= todayIdx - streak : i === todayIdx && todayCount > 0;
+                const done = i < todayIdx ? i >= todayIdx - streak + (todayCount > 0 ? 1 : 0) : i === todayIdx && todayCount > 0;
                 const isToday = i === todayIdx && !done;
                 return <div key={i} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
                   <span aria-hidden="true" style={{ width: 36, height: 36, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center", boxSizing: "border-box", background: done ? "#15171C" : isToday ? "transparent" : "#EEECE4", border: isToday ? "2px dashed #15171C" : "none" }}>
@@ -115,7 +115,7 @@ export default function Dashboard() {
 
       <section className="lexora-shortcuts" aria-label="Raccourcis">
         <a href="#/review" className="lexora-shortcut lexora-shortcut--lilac"><span className="k">Répétition espacée</span><span style={{ fontFamily: "Space Grotesk, sans-serif", fontSize: 40, fontWeight: 700, lineHeight: 1 }}>{dueCount}</span><b style={{ fontWeight: 600 }}>{dueCount > 1 ? "erreurs reviennent" : "erreur revient"} aujourd'hui</b><span className="go">Réviser maintenant →</span></a>
-        <a href="#/lessons" className="lexora-shortcut"><span className="k">Coach IA</span><b className="t">{lessonCount} leçon{lessonCount > 1 ? "s" : ""} écrite{lessonCount > 1 ? "s" : ""} à partir de vos erreurs</b><span className="go">Lire mes leçons →</span></a>
+        <a href="#/lessons" className="lexora-shortcut"><span className="k">Leçons</span><b className="t">Familles de mots et mots de liaison</b><span className="go">Lire les leçons →</span></a>
         <a href="#/exam" className="lexora-shortcut"><span className="k">Conditions réelles</span><b className="t">Examen blanc · 100 questions en 75 min</b><span className="go">Lancer l'examen →</span></a>
       </section>
 
@@ -135,11 +135,11 @@ export default function Dashboard() {
 
       <GoalSummary />
 
-      <section className="lexora-card lexora-review"><h2>Mon coach personnel</h2><p className="lexora-muted">{recurringThemes ? `${recurringThemes} type${recurringThemes > 1 ? "s" : ""} d'erreur revien${recurringThemes > 1 ? "nent" : "t"} souvent : ton professeur peut te rédiger un cours dédié.` : "Ton professeur analyse tes erreurs et te prépare des cours sur mesure dès que les mêmes pièges reviennent."}</p><div className="lexora-reviewlinks"><a href="#/coach" className="lexora-secondary">Ouvrir mon coach →</a></div></section>
+      <section className="lexora-card lexora-review"><h2>Mon coach personnel</h2><p className="lexora-muted">{recurringThemes ? `${recurringThemes} type${recurringThemes > 1 ? "s" : ""} d'erreur revien${recurringThemes > 1 ? "nent" : "t"} souvent : votre professeur peut vous rédiger un cours dédié.` : "Votre professeur analyse vos erreurs et vous prépare des cours sur mesure dès que les mêmes pièges reviennent."}</p><div className="lexora-reviewlinks"><a href="#/coach" className="lexora-secondary">Ouvrir mon coach →</a></div></section>
 
       <section className="lexora-card lexora-review"><h2>Réviser mes erreurs</h2><p className="lexora-muted">{cards.length ? `${cards.length} question(s) en cours de révision.` : "Vos erreurs seront enregistrées au fil de vos séances, pour faciliter vos révisions."}</p><div className="lexora-reviewlinks">{([5, 6, 7] as const).map(part => { const count = cards.filter(c => c.part === part).length; return count ? <a key={part} href={`#/review/part${part}`} className="lexora-secondary">Partie {part} · {count} →</a> : null; })}</div></section>
       {aiReady === false && <div className="lexora-notice" role="status">Le coach IA n'est pas encore activé par l'administrateur du site. Les exercices restent accessibles.</div>}
-      <footer className="lexora-subtle" style={{ marginTop: 42, display: "flex", gap: 16, flexWrap: "wrap" }}><span>Lernoviq · Préparation indépendante à l'anglais professionnel. Nom de marque provisoire.</span><a className="lexora-admin-link" href="#/admin">Administration</a></footer>
+      <footer className="lexora-subtle" style={{ marginTop: 42, display: "flex", gap: 16, flexWrap: "wrap" }}><span>Lernoviq · Préparation indépendante à l'anglais professionnel.</span><span>© 2026 Zayd Fliyou — Lernoviq est la propriété de Zayd Fliyou.</span><a className="lexora-admin-link" href="#/admin">Administration</a></footer>
     </main>
   </div>;
 }

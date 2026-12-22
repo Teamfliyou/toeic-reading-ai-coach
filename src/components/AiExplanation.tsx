@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 
 import { useState } from "react";
 import type { AiExplanation, Question } from "@/lib/types";
@@ -84,11 +85,26 @@ export default function AiExplanation({
         </div>
       )}
 
-      {error && (
+      {error && question?.explanation ? (
+        // Coach IA indisponible : l'explication rédigée de la banque prend le relais.
+        <div className="space-y-3">
+          {selectedKey && question.rationales?.[selectedKey] && (
+            <PointCard index="1" title="Votre réponse" body={question.rationales[selectedKey]} tone="bg-red-500/20 text-red-300" />
+          )}
+          <PointCard
+            index={selectedKey && question.rationales?.[selectedKey] ? "2" : "1"}
+            title="La bonne réponse"
+            body={question.explanation}
+            tone="bg-emerald-500/20 text-emerald-300"
+          />
+          <AddWordForm key={`word-${question.id}`} question={question} />
+          <p className="text-xs text-white/50">Explication de la banque d'exercices. {error}</p>
+        </div>
+      ) : error ? (
         <div className="glass border-red-400/30 p-4 text-sm text-red-200">
           {error}
         </div>
-      )}
+      ) : null}
 
       {!loading && !error && explanation && (
         <div className="space-y-3">

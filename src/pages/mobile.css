@@ -1,3 +1,4 @@
+/* Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou. */
 /* Interface téléphone (maquette « Application mobile » de Lernoviq, écrans 390 × 844).
    Tout est dans une media query : le rendu ordinateur n'est pas modifié. */
 .lexora-tabbar{display:none}
@@ -27,6 +28,7 @@
   .lexora-navright{gap:8px}
   .lexora-brand span:last-child{display:none}
   .settings-trigger{padding:0 12px}
+  .lexora-avatar{padding:0}
 
   /* ---------- Contenu général ---------- */
   .lexora-shell{padding:0 16px}
@@ -47,7 +49,7 @@
   .lexora-session::before{width:170px;height:170px;right:-50px;top:-50px;border-width:28px}
   .lexora-session h2{font-size:24px;line-height:1.15}
   .lexora-session .lexora-primary{min-height:54px;width:100%;font-size:16px}
-  .lexora-session .lexora-actions{flex-direction:column;align-items:stretch;gap:12px}
+  .lexora-session .lexora-actions{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:12px}.lexora-session .lexora-actions>.lexora-primary{flex:none}
   .lexora-session-link{text-align:center}
   .lexora-blocks{grid-template-columns:1fr;gap:8px}
   .lexora-block{flex-direction:row;align-items:center;gap:12px;padding:12px;border-radius:14px}
@@ -63,6 +65,7 @@
   .lexora-shortcut:nth-child(n+2){grid-column:1/-1;flex-direction:row;align-items:center}
   .lexora-shortcut b.t{font-size:17px}
   .lexora-shortcut .go{margin-top:0;margin-left:auto;white-space:nowrap}
+  @media (max-width:360px){.lexora-block{flex-wrap:wrap}.lexora-block small{margin-left:0;text-align:left}.lexora-shortcuts{grid-template-columns:minmax(0,1fr)}.lexora-shortcut:nth-child(n+2){flex-direction:column;align-items:flex-start}.lexora-shortcut .go{margin-left:0}}
   /* Parties : liste de lignes plutôt que grandes cartes */
   .lexora-grid{grid-template-columns:1fr;gap:10px}
   .lexora-part{flex-direction:row;align-items:center;gap:14px;padding:14px;border-radius:20px;display:grid;grid-template-columns:46px 1fr auto}
@@ -144,7 +147,7 @@
 
   /* Résultats d'examen */
   .lexora-scorebig{font-size:56px}
-  .lexora-row{grid-template-columns:1fr;gap:6px}
+  .lexora-row,.lexora-row--skill{grid-template-columns:1fr;gap:6px}
 
   /* ---------- Bandeaux fixes au-dessus de la barre d'onglets ---------- */
   body.has-tabbar .lexora-offline{bottom:calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom))}

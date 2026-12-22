@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useEffect, useMemo, useState } from "react";
 import TopNav from "@/components/TopNav";
 import { buildAdaptivePlan, type Recommendation } from "@/lib/adaptive";
@@ -73,7 +74,7 @@ export default function Adaptive() {
               {p.skills.slice(0, 12).map((s) => {
                 const pct = Math.round(s.accuracy * 100);
                 return (
-                  <div className="lexora-row" key={`${s.part}-${s.category}`} style={{ gridTemplateColumns: "1fr 160px 150px" }}>
+                  <div className="lexora-row lexora-row--skill" key={`${s.part}-${s.category}`}>
                     <span>{LABELS[s.category] ?? s.category} <span className="lexora-subtle">· partie {s.part}</span></span>
                     <div className="lexora-bar" data-tone={pct >= 75 ? "high" : pct >= 50 ? "mid" : "low"} role="img" aria-label={`${pct} % de réussite`}><div style={{ width: `${pct}%` }} /></div>
                     <span className="lexora-subtle">

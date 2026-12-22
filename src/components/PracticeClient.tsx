@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
@@ -10,6 +11,7 @@ import type {
 import { getAccessToken } from "@/lib/supabaseAuth";
 import ProgressBar from "./ProgressBar";
 import { recordAnswer } from "@/lib/tracker";
+import { revealTop } from "@/lib/scroll";
 import { OFFLINE_AI_MESSAGE } from "@/lib/online";
 import { startLesson, completeLesson, failLesson, type GeneratedLesson } from "@/lib/lessons";
 import PassageView from "./PassageView";
@@ -50,6 +52,8 @@ export default function PracticeClient({
   const explainAbort = useRef<AbortController | null>(null);
   // Début de la question affichée, pour mesurer le temps de réponse.
   const shownAt = useRef(performance.now());
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => revealTop(topRef.current), [index, finished]);
 
   const question = questions[index];
   const passage = question?.passageId
@@ -216,7 +220,7 @@ export default function PracticeClient({
   const isPart7 = part === 7;
 
   return (
-    <div className="mx-auto w-full max-w-5xl">
+    <div ref={topRef} className="mx-auto w-full max-w-5xl scroll-mt-4">
       <div className="mb-5 lexora-desktop-only">
         <ProgressBar current={index + 1} total={total} />
       </div>

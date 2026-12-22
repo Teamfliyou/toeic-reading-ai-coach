@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useAuth } from "@/lib/AuthContext";
 import { useSettings } from "@/lib/SettingsContext";
 
@@ -8,8 +9,8 @@ export default function AuthButton() {
   if (!enabled || !user) return null;
 
   return (
-    <button type="button" onClick={open} className="settings-trigger" title={user.email ?? "Mon compte"}>
-      {user.email ?? "Mon compte"}
+    <button type="button" onClick={open} className="settings-trigger lexora-avatar" aria-label="Mon compte" title={user.email ?? "Mon compte"}>
+      {(user.email ?? "?").charAt(0).toUpperCase()}
     </button>
   );
 }

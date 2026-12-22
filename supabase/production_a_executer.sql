@@ -1,0 +1,890 @@
+-- Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
+-- FICHIER GÉNÉRÉ par scripts/build-production-sql.mjs : ne pas modifier à la main.
+-- À coller en entier dans Supabase > SQL Editor > Run. Peut être relancé sans risque.
+
+-- ===== ai_explanations.sql =====
+-- Migrations IA pour TOEIC Reading AI Coach / Lernoviq.
+-- À exécuter dans l'éditeur SQL de votre projet Supabase.
+--
+-- Objets :
+--   * ai_explanations : historique + cache partagé des explications IA ;
+--   * ai_daily_usage  : quota quotidien par acteur (utilisateur ou IP) ;
+--   * ai_usage_events : journal des réservations (débit/minute + budget) ;
+--   * ai_budget       : budget mensuel (coupe-circuit).
+--
+-- Sécurité : ces tables ne sont accessibles qu'au serveur (service_role),
+-- exactement comme public.lexora_admin_users. Aucune politique RLS publique.
+
+create extension if not exists pgcrypto;
+
+-- 1) Historique + cache partagé des explications ---------------------------
+create table if not exists public.ai_explanations (
+  id uuid primary key default gen_random_uuid(),
+  question_id text not null,
+  selected_key char(1) not null check (selected_key in ('A','B','C','D')),
+  prompt_version text not null,
+  model text not null,
+  payload jsonb not null,
+  lesson jsonb,
+  user_id uuid,
+  prompt_tokens int,
+  completion_tokens int,
+  cache_hit_tokens int,
+  cost_usd numeric(12,8),
+  hits int not null default 0,
+  created_at timestamptz not null default now(),
+  unique (question_id, selected_key, prompt_version, model)
+);
+create index if not exists idx_ai_explanations_lookup
+  on public.ai_explanations (question_id, selected_key, prompt_version, model);
+
+-- 2) Quota quotidien par acteur (utilisateur connecté ou IP) ---------------
+create table if not exists public.ai_daily_usage (
+  actor text not null,
+  day date not null,
+  used int not null default 0,
+  primary key (actor, day)
+);
+
+-- 3) Journal des réservations ---------------------------------------------
+create table if not exists public.ai_usage_events (
+  id uuid primary key default gen_random_uuid(),
+  actor text not null,
+  status text not null default 'pending'
+    check (status in ('pending','succeeded','failed','released')),
+  reserved_usd numeric(12,8) not null default 0,
+  actual_usd numeric(12,8),
+  created_at timestamptz not null default now(),
+  finalized_at timestamptz
+);
+create index if not exists idx_ai_usage_events_actor_time
+  on public.ai_usage_events (actor, created_at desc);
+
+-- 4) Budget mensuel --------------------------------------------------------
+create table if not exists public.ai_budget (
+  month text primary key,
+  limit_usd numeric(12,4) not null,
+  suspend_usd numeric(12,4) not null,
+  spent_usd numeric(12,8) not null default 0,
+  updated_at timestamptz not null default now()
+);
+
+-- Sécurité : service_role uniquement --------------------------------------
+alter table public.ai_explanations enable row level security;
+alter table public.ai_daily_usage enable row level security;
+alter table public.ai_usage_events enable row level security;
+alter table public.ai_budget enable row level security;
+
+revoke all on table public.ai_explanations from anon, authenticated;
+revoke all on table public.ai_daily_usage from anon, authenticated;
+revoke all on table public.ai_usage_events from anon, authenticated;
+revoke all on table public.ai_budget from anon, authenticated;
+
+-- Incrémente le compteur d'utilisation du cache ---------------------------
+create or replace function public.ai_touch_explanation(p_id uuid)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  update public.ai_explanations set hits = hits + 1 where id = p_id;
+$$;
+
+-- Réservation atomique : unicité en vol + budget + débit + quota ----------
+create or replace function public.ai_reserve_explain(
+  p_actor text,
+  p_daily_limit int,
+  p_per_minute int,
+  p_window_seconds int,
+  p_estimated_usd numeric,
+  p_month text,
+  p_limit_usd numeric,
+  p_suspend_usd numeric
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_day date := (now() at time zone 'utc')::date;
+  v_spent numeric;
+  v_used int;
+  v_recent int;
+  v_inflight int;
+  v_event uuid;
+begin
+  -- Ligne budgétaire du mois, créée à la volée puis verrouillée : le verrou
+  -- sérialise les requêtes simultanées et empêche tout dépassement.
+  insert into public.ai_budget (month, limit_usd, suspend_usd, spent_usd)
+    values (p_month, p_limit_usd, p_suspend_usd, 0)
+    on conflict (month) do nothing;
+
+  select spent_usd into v_spent
+    from public.ai_budget where month = p_month for update;
+
+  -- Une seule explication en vol par acteur (limite de concurrence).
+  select count(*) into v_inflight
+    from public.ai_usage_events
+    where actor = p_actor and status = 'pending';
+  if v_inflight > 0 then
+    return jsonb_build_object('ok', false, 'reason', 'in_flight');
+  end if;
+
+  -- Budget : suspension avant la limite dure.
+  if v_spent >= p_suspend_usd or v_spent + p_estimated_usd > p_limit_usd then
+    return jsonb_build_object('ok', false, 'reason', 'budget');
+  end if;
+
+  -- Débit par minute (ignoré si p_per_minute <= 0).
+  if p_per_minute > 0 then
+    select count(*) into v_recent
+      from public.ai_usage_events
+      where actor = p_actor
+        and created_at > now() - make_interval(secs => p_window_seconds);
+    if v_recent >= p_per_minute then
+      return jsonb_build_object('ok', false, 'reason', 'rate');
+    end if;
+  end if;
+
+  -- Quota quotidien (ignoré si p_daily_limit <= 0).
+  if p_daily_limit > 0 then
+    insert into public.ai_daily_usage (actor, day, used)
+      values (p_actor, v_day, 0)
+      on conflict (actor, day) do nothing;
+
+    select used into v_used
+      from public.ai_daily_usage where actor = p_actor and day = v_day for update;
+
+    if v_used >= p_daily_limit then
+      return jsonb_build_object('ok', false, 'reason', 'quota');
+    end if;
+
+    update public.ai_daily_usage set used = used + 1
+      where actor = p_actor and day = v_day;
+  end if;
+
+  insert into public.ai_usage_events (actor, status, reserved_usd)
+    values (p_actor, 'pending', p_estimated_usd)
+    returning id into v_event;
+
+  update public.ai_budget
+    set spent_usd = spent_usd + p_estimated_usd, updated_at = now()
+    where month = p_month;
+
+  return jsonb_build_object('ok', true, 'event_id', v_event);
+end;
+$$;
+
+-- Finalisation : remplace la réservation par le coût réel -----------------
+create or replace function public.ai_finalize_explain(p_event uuid, p_actual_usd numeric)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_reserved numeric;
+  v_month text;
+begin
+  select e.reserved_usd, to_char(e.created_at at time zone 'utc', 'YYYY-MM')
+    into v_reserved, v_month
+    from public.ai_usage_events e
+    where e.id = p_event and e.status = 'pending'
+    for update;
+  if not found then return; end if;
+
+  update public.ai_usage_events
+    set status = 'succeeded', actual_usd = p_actual_usd, finalized_at = now()
+    where id = p_event;
+
+  update public.ai_budget
+    set spent_usd = greatest(0, spent_usd - v_reserved + p_actual_usd),
+        updated_at = now()
+    where month = v_month;
+end;
+$$;
+
+-- Libération : rembourse la réservation (échec, timeout) ------------------
+create or replace function public.ai_release_explain(p_event uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_reserved numeric;
+  v_month text;
+begin
+  select e.reserved_usd, to_char(e.created_at at time zone 'utc', 'YYYY-MM')
+    into v_reserved, v_month
+    from public.ai_usage_events e
+    where e.id = p_event and e.status = 'pending'
+    for update;
+  if not found then return; end if;
+
+  update public.ai_usage_events
+    set status = 'released', finalized_at = now()
+    where id = p_event;
+
+  update public.ai_budget
+    set spent_usd = greatest(0, spent_usd - v_reserved), updated_at = now()
+    where month = v_month;
+end;
+$$;
+
+-- Exécution réservée au serveur -------------------------------------------
+revoke all on function public.ai_touch_explanation(uuid) from public, anon, authenticated;
+revoke all on function public.ai_reserve_explain(text,int,int,int,numeric,text,numeric,numeric) from public, anon, authenticated;
+revoke all on function public.ai_finalize_explain(uuid,numeric) from public, anon, authenticated;
+revoke all on function public.ai_release_explain(uuid) from public, anon, authenticated;
+
+-- ===== ai_hardening.sql =====
+-- Durcissement IA + limitation distribuée de la connexion admin.
+-- À exécuter APRÈS supabase/ai_explanations.sql et supabase/admin_users.sql.
+-- Idempotent : peut être relancé sans risque.
+--
+-- Contenu :
+--   * ai_usage_events : colonnes `day` / `counted_daily` (remboursement du quota) ;
+--   * ai_reserve_explain : expire les réservations `pending` périmées (appel
+--     serverless tué) sans rembourser le budget (prudence : l'appel a pu être
+--     facturé), accepte aussi un quota pour les anonymes ;
+--   * ai_release_explain : rembourse aussi le quota quotidien ;
+--   * admin_login_attempts + admin_login_attempt/clear : fenêtre glissante par
+--     IP et par identifiant, atomique, valable sur toutes les instances.
+--
+-- Sécurité : service_role uniquement (RLS activée, aucun droit anon/authenticated).
+
+-- 1) Colonnes de suivi du quota quotidien -------------------------------------
+alter table public.ai_usage_events add column if not exists day date;
+alter table public.ai_usage_events add column if not exists counted_daily boolean not null default false;
+create index if not exists idx_ai_usage_events_pending
+  on public.ai_usage_events (created_at) where status = 'pending';
+
+-- 2) Réservation : expiration des `pending` périmés ---------------------------
+drop function if exists public.ai_reserve_explain(text,int,int,int,numeric,text,numeric,numeric);
+
+create or replace function public.ai_reserve_explain(
+  p_actor text,
+  p_daily_limit int,
+  p_per_minute int,
+  p_window_seconds int,
+  p_estimated_usd numeric,
+  p_month text,
+  p_limit_usd numeric,
+  p_suspend_usd numeric,
+  p_stale_seconds int default 120
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_day date := (now() at time zone 'utc')::date;
+  v_spent numeric;
+  v_used int;
+  v_recent int;
+  v_inflight int;
+  v_event uuid;
+  v_counted boolean := false;
+begin
+  insert into public.ai_budget (month, limit_usd, suspend_usd, spent_usd)
+    values (p_month, p_limit_usd, p_suspend_usd, 0)
+    on conflict (month) do nothing;
+
+  -- Le verrou sur la ligne budgétaire sérialise les réservations simultanées.
+  select spent_usd into v_spent
+    from public.ai_budget where month = p_month for update;
+
+  -- Réservations périmées (fonction tuée avant finalize/release) : marquées
+  -- « failed ». Le budget réservé n'est PAS remboursé (l'appel a pu être facturé).
+  update public.ai_usage_events
+    set status = 'failed', finalized_at = now()
+    where status = 'pending'
+      and created_at < now() - make_interval(secs => greatest(p_stale_seconds, 30));
+
+  select count(*) into v_inflight
+    from public.ai_usage_events
+    where actor = p_actor and status = 'pending';
+  if v_inflight > 0 then
+    return jsonb_build_object('ok', false, 'reason', 'in_flight');
+  end if;
+
+  if v_spent >= p_suspend_usd or v_spent + p_estimated_usd > p_limit_usd then
+    return jsonb_build_object('ok', false, 'reason', 'budget');
+  end if;
+
+  if p_per_minute > 0 then
+    select count(*) into v_recent
+      from public.ai_usage_events
+      where actor = p_actor
+        and status in ('pending','succeeded')
+        and created_at > now() - make_interval(secs => p_window_seconds);
+    if v_recent >= p_per_minute then
+      return jsonb_build_object('ok', false, 'reason', 'rate');
+    end if;
+  end if;
+
+  if p_daily_limit > 0 then
+    insert into public.ai_daily_usage (actor, day, used)
+      values (p_actor, v_day, 0)
+      on conflict (actor, day) do nothing;
+
+    select used into v_used
+      from public.ai_daily_usage where actor = p_actor and day = v_day for update;
+
+    if v_used >= p_daily_limit then
+      return jsonb_build_object('ok', false, 'reason', 'quota');
+    end if;
+
+    update public.ai_daily_usage set used = used + 1
+      where actor = p_actor and day = v_day;
+    v_counted := true;
+  end if;
+
+  insert into public.ai_usage_events (actor, status, reserved_usd, day, counted_daily)
+    values (p_actor, 'pending', p_estimated_usd, v_day, v_counted)
+    returning id into v_event;
+
+  update public.ai_budget
+    set spent_usd = spent_usd + p_estimated_usd, updated_at = now()
+    where month = p_month;
+
+  return jsonb_build_object('ok', true, 'event_id', v_event);
+end;
+$$;
+
+-- 3) Libération : rembourse le budget ET le quota quotidien ---------------------
+create or replace function public.ai_release_explain(p_event uuid)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_reserved numeric;
+  v_month text;
+  v_actor text;
+  v_day date;
+  v_counted boolean;
+begin
+  select e.reserved_usd, to_char(e.created_at at time zone 'utc', 'YYYY-MM'),
+         e.actor, e.day, e.counted_daily
+    into v_reserved, v_month, v_actor, v_day, v_counted
+    from public.ai_usage_events e
+    where e.id = p_event and e.status = 'pending'
+    for update;
+  if not found then return; end if;
+
+  update public.ai_usage_events
+    set status = 'released', finalized_at = now()
+    where id = p_event;
+
+  update public.ai_budget
+    set spent_usd = greatest(0, spent_usd - v_reserved), updated_at = now()
+    where month = v_month;
+
+  if v_counted and v_day is not null then
+    update public.ai_daily_usage set used = greatest(0, used - 1)
+      where actor = v_actor and day = v_day;
+  end if;
+end;
+$$;
+
+-- 4) Limitation distribuée de la connexion admin ------------------------------
+create table if not exists public.admin_login_attempts (
+  id uuid primary key default gen_random_uuid(),
+  ip text not null,
+  username text not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_admin_login_attempts_ip on public.admin_login_attempts (ip, created_at desc);
+create index if not exists idx_admin_login_attempts_user on public.admin_login_attempts (username, created_at desc);
+
+alter table public.admin_login_attempts enable row level security;
+revoke all on table public.admin_login_attempts from anon, authenticated;
+
+-- Enregistre une tentative et indique si elle est autorisée (fenêtre glissante
+-- par IP et par identifiant). Une tentative réussie est retirée via
+-- admin_login_clear : seuls les échecs comptent durablement.
+create or replace function public.admin_login_attempt(
+  p_ip text,
+  p_username text,
+  p_max_ip int,
+  p_max_user int,
+  p_window_seconds int
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_since timestamptz := now() - make_interval(secs => p_window_seconds);
+  v_ip_count int;
+  v_user_count int;
+  v_oldest timestamptz;
+  v_id uuid;
+begin
+  -- Sérialise les tentatives concurrentes sur la même IP / le même identifiant.
+  perform pg_advisory_xact_lock(hashtext('admin_login_ip:' || p_ip));
+  perform pg_advisory_xact_lock(hashtext('admin_login_user:' || p_username));
+
+  delete from public.admin_login_attempts where created_at < now() - interval '1 day';
+
+  select count(*), min(created_at) into v_ip_count, v_oldest
+    from public.admin_login_attempts where ip = p_ip and created_at > v_since;
+  select count(*) into v_user_count
+    from public.admin_login_attempts where username = p_username and created_at > v_since;
+
+  if v_ip_count >= p_max_ip or v_user_count >= p_max_user then
+    return jsonb_build_object(
+      'ok', false,
+      'retry_after',
+      greatest(1, ceil(extract(epoch from (coalesce(v_oldest, now()) + make_interval(secs => p_window_seconds) - now())))::int)
+    );
+  end if;
+
+  insert into public.admin_login_attempts (ip, username) values (p_ip, p_username)
+    returning id into v_id;
+  return jsonb_build_object('ok', true, 'attempt_id', v_id);
+end;
+$$;
+
+create or replace function public.admin_login_clear(p_attempt uuid)
+returns void
+language sql
+security definer
+set search_path = public
+as $$
+  delete from public.admin_login_attempts where id = p_attempt;
+$$;
+
+-- Exécution réservée au serveur -------------------------------------------
+revoke all on function public.ai_reserve_explain(text,int,int,int,numeric,text,numeric,numeric,int) from public, anon, authenticated;
+revoke all on function public.ai_release_explain(uuid) from public, anon, authenticated;
+revoke all on function public.admin_login_attempt(text,text,int,int,int) from public, anon, authenticated;
+revoke all on function public.admin_login_clear(uuid) from public, anon, authenticated;
+
+-- ===== user_data.sql =====
+-- Données personnelles des utilisateurs connectés : historique des tentatives et
+-- cartes de révision espacée (Leitner). À exécuter dans l'éditeur SQL Supabase.
+-- Idempotent.
+--
+-- Contrairement aux tables IA, ces tables sont lues et écrites DIRECTEMENT par
+-- le navigateur avec le jeton de l'utilisateur : la sécurité repose sur la RLS
+-- (chaque utilisateur ne voit et ne modifie que ses lignes). Les visiteurs
+-- anonymes (rôle anon) n'ont aucun accès.
+
+create table if not exists public.user_attempts (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  question_id text not null,
+  part int not null check (part in (2, 5, 6, 7)),
+  category text,
+  selected_key text not null check (char_length(selected_key) = 1),
+  correct boolean not null,
+  time_ms int not null default 0 check (time_ms >= 0),
+  mode text not null check (mode in ('practice','review','exam','diagnostic','listening')),
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_user_attempts_user_time
+  on public.user_attempts (user_id, created_at desc);
+
+create table if not exists public.user_review_cards (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  question_id text not null,
+  part int not null check (part in (2, 5, 6, 7)),
+  box int not null check (box between 1 and 5),
+  due timestamptz not null,
+  mastered boolean not null default false,
+  lapses int not null default 0,
+  updated_at timestamptz not null default now(),
+  primary key (user_id, question_id)
+);
+
+alter table public.user_attempts enable row level security;
+alter table public.user_review_cards enable row level security;
+
+revoke all on table public.user_attempts from anon;
+revoke all on table public.user_review_cards from anon;
+grant select, insert, delete on table public.user_attempts to authenticated;
+grant select, insert, update, delete on table public.user_review_cards to authenticated;
+
+drop policy if exists "Tentatives : lecture par le propriétaire" on public.user_attempts;
+create policy "Tentatives : lecture par le propriétaire"
+  on public.user_attempts for select to authenticated
+  using (user_id = (select auth.uid()));
+
+drop policy if exists "Tentatives : ajout par le propriétaire" on public.user_attempts;
+create policy "Tentatives : ajout par le propriétaire"
+  on public.user_attempts for insert to authenticated
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "Tentatives : suppression par le propriétaire" on public.user_attempts;
+create policy "Tentatives : suppression par le propriétaire"
+  on public.user_attempts for delete to authenticated
+  using (user_id = (select auth.uid()));
+
+drop policy if exists "Cartes : accès par le propriétaire" on public.user_review_cards;
+create policy "Cartes : accès par le propriétaire"
+  on public.user_review_cards for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+-- ===== user_vocab.sql =====
+-- Carnet de vocabulaire des utilisateurs connectés. À exécuter après user_data.sql.
+-- Idempotent. Lu et écrit par le navigateur avec le jeton de l'utilisateur :
+-- la RLS limite chaque utilisateur à ses propres lignes (aucun accès anonyme).
+-- Les suppressions sont des « pierres tombales » (deleted = true) pour se synchroniser.
+
+create table if not exists public.user_vocab (
+  id uuid primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  term text not null check (char_length(term) between 1 and 80),
+  meaning text not null check (char_length(meaning) between 1 and 300),
+  example text not null default '' check (char_length(example) <= 300),
+  source_question_id text,
+  box int not null check (box between 1 and 5),
+  due timestamptz not null,
+  mastered boolean not null default false,
+  lapses int not null default 0,
+  deleted boolean not null default false,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_user_vocab_user on public.user_vocab (user_id, updated_at desc);
+
+alter table public.user_vocab enable row level security;
+revoke all on table public.user_vocab from anon;
+grant select, insert, update, delete on table public.user_vocab to authenticated;
+
+drop policy if exists "Vocabulaire : accès par le propriétaire" on public.user_vocab;
+create policy "Vocabulaire : accès par le propriétaire"
+  on public.user_vocab for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+-- ===== user_goals.sql =====
+-- Objectifs d'étude des utilisateurs connectés (date d'examen, score visé, objectif
+-- quotidien). À exécuter après user_data.sql. Idempotent. RLS : chaque utilisateur
+-- ne voit et ne modifie que sa propre ligne ; aucun accès anonyme.
+
+create table if not exists public.user_goals (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  exam_date date,
+  target_score int check (target_score between 5 and 495),
+  daily_goal int not null default 10 check (daily_goal between 1 and 200),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.user_goals enable row level security;
+revoke all on table public.user_goals from anon;
+grant select, insert, update, delete on table public.user_goals to authenticated;
+
+drop policy if exists "Objectifs : accès par le propriétaire" on public.user_goals;
+create policy "Objectifs : accès par le propriétaire"
+  on public.user_goals for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+-- ===== question_reports.sql =====
+-- Signalements de questions erronées. À exécuter dans l'éditeur SQL Supabase. Idempotent.
+--
+-- Écriture et lecture par le serveur uniquement (service_role) : RLS activée,
+-- aucun droit pour anon/authenticated. L'adresse IP n'est pas stockée, seulement
+-- une empreinte salée (reporter_hash) servant à limiter les abus.
+
+create table if not exists public.question_reports (
+  id uuid primary key default gen_random_uuid(),
+  question_id text not null,
+  part int check (part in (2, 5, 6, 7)),
+  question_prompt text,
+  reason text not null check (reason in ('wrong_answer','typo','ambiguous','unclear_audio','other')),
+  comment text not null default '' check (char_length(comment) <= 500),
+  reporter_id uuid,
+  reporter_hash text not null,
+  status text not null default 'open' check (status in ('open','resolved','rejected')),
+  handled_by text,
+  handled_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists idx_question_reports_status on public.question_reports (status, created_at desc);
+create index if not exists idx_question_reports_reporter on public.question_reports (reporter_hash, created_at desc);
+create index if not exists idx_question_reports_question on public.question_reports (question_id);
+
+alter table public.question_reports enable row level security;
+revoke all on table public.question_reports from anon, authenticated;
+
+-- ===== admin_audit.sql =====
+-- Journal d'audit de l'administration + préparation de la MFA (TOTP).
+-- À exécuter après admin_users.sql. Idempotent. Service_role uniquement.
+
+create table if not exists public.admin_audit_log (
+  id uuid primary key default gen_random_uuid(),
+  at timestamptz not null default now(),
+  actor_id uuid,
+  actor_username text,
+  action text not null,
+  target text,
+  details jsonb not null default '{}'::jsonb,
+  ip_hash text
+);
+create index if not exists idx_admin_audit_at on public.admin_audit_log (at desc);
+create index if not exists idx_admin_audit_action on public.admin_audit_log (action, at desc);
+
+alter table public.admin_audit_log enable row level security;
+revoke all on table public.admin_audit_log from anon, authenticated;
+
+-- Le journal est en ajout seul : on interdit la modification et la suppression,
+-- même au service_role, tant que ce déclencheur est en place (à retirer pour purger).
+create or replace function public.admin_audit_immutable() returns trigger
+language plpgsql as $$
+begin
+  raise exception 'admin_audit_log est en ajout seul';
+end;
+$$;
+drop trigger if exists trg_admin_audit_immutable on public.admin_audit_log;
+create trigger trg_admin_audit_immutable
+  before update or delete on public.admin_audit_log
+  for each row execute function public.admin_audit_immutable();
+
+-- Préparation MFA (non imposée, non utilisée par la connexion pour l'instant).
+-- Voir docs/admin-mfa.md : le secret doit être chiffré côté serveur avant stockage.
+alter table public.lexora_admin_users add column if not exists totp_secret_enc text;
+alter table public.lexora_admin_users add column if not exists totp_enabled boolean not null default false;
+alter table public.lexora_admin_users add column if not exists totp_recovery_hashes text[] not null default '{}';
+
+-- ===== listening_bank.sql =====
+-- Bibliothèque centralisée du Listening (Partie 2 aujourd'hui, Parties 1, 3 et 4 demain).
+-- À exécuter APRÈS supabase/question_bank.sql (réutilise bank_norm). Idempotent, non destructif.
+--
+-- Le fonctionnement actuel est CONSERVÉ pendant la migration : tant que cette table est vide ou
+-- que Supabase est inaccessible, l'application continue de lire data/listening.json.
+-- Aucun fichier audio n'est fabriqué ici : une piste n'existe que si un enregistrement (ou une
+-- synthèse vocale configurée) a été fourni et référencé par son URL.
+
+create table if not exists public.listening_tracks (
+  id uuid primary key default gen_random_uuid(),
+  audio_url text not null check (audio_url ~ '^(https://|/)[^ ]+[.](mp3|m4a|ogg|wav)$'),
+  mime text,
+  duration_ms int check (duration_ms is null or duration_ms between 500 and 600000),
+  speaker text,                                    -- voix / locuteur
+  language text not null default 'en',
+  transcript text,                                 -- transcription de la piste
+  provider text not null default 'recording' check (provider in ('recording', 'tts', 'external')),
+  status text not null default 'published' check (status in ('draft', 'published', 'archived')),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists idx_listening_tracks_url on public.listening_tracks (audio_url);
+
+create table if not exists public.listening_items (
+  id uuid primary key default gen_random_uuid(),
+  slug text unique,                                -- identifiant stable (ex. « l2-01 ») : clé de l'historique
+  part int not null default 2 check (part in (1, 2, 3, 4)),
+  prompt text not null,                            -- phrase prononcée (partie 2) ou question écrite
+  transcript text,                                 -- transcription affichée après la réponse
+  options jsonb not null,
+  correct_key char(1) not null check (correct_key in ('A', 'B', 'C', 'D')),
+  difficulty int not null default 2 check (difficulty between 1 and 3),
+  category text,
+  theme text,
+  track_id uuid references public.listening_tracks(id) on delete set null,
+  status text not null default 'draft' check (status in ('draft', 'review', 'published', 'archived')),
+  source text not null default 'manual' check (source in ('json', 'import', 'manual', 'ai')),
+  content_hash text,
+  version int not null default 1,
+  rand_key double precision not null default random(),
+  needs_review boolean not null default false,
+  created_by text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  published_at timestamptz,
+  constraint listening_options_check check (
+    jsonb_typeof(options) = 'array' and jsonb_array_length(options) = case when part = 2 then 3 else 4 end
+  ),
+  constraint listening_correct_in_options check (
+    correct_key <= case when part = 2 then 'C' else 'D' end
+  )
+);
+create index if not exists idx_listening_pick on public.listening_items (part, rand_key) where status = 'published';
+create index if not exists idx_listening_status on public.listening_items (status, part, created_at desc);
+create unique index if not exists idx_listening_hash on public.listening_items (content_hash) where status <> 'archived';
+
+create or replace function public.listening_items_biu() returns trigger
+language plpgsql as $$
+begin
+  new.content_hash := encode(sha256(convert_to(new.part::text || '|' || public.bank_norm(new.prompt) || '|' ||
+    coalesce((select string_agg(public.bank_norm(o->>'text'), '|' order by public.bank_norm(o->>'text') collate "C")
+              from jsonb_array_elements(new.options) o), ''), 'UTF8')), 'hex');
+  if tg_op = 'UPDATE' then
+    new.updated_at := now();
+    if new.prompt is distinct from old.prompt or new.options is distinct from old.options
+       or new.correct_key is distinct from old.correct_key or new.transcript is distinct from old.transcript then
+      new.version := old.version + 1;
+    end if;
+  end if;
+  if new.status = 'published' and new.published_at is null then new.published_at := now(); end if;
+  if new.slug is null then new.slug := 'l' || new.part || '-' || substr(new.content_hash, 1, 10); end if;
+  return new;
+end $$;
+
+drop trigger if exists trg_listening_items_biu on public.listening_items;
+create trigger trg_listening_items_biu before insert or update on public.listening_items
+  for each row execute function public.listening_items_biu();
+
+alter table public.listening_tracks enable row level security;
+alter table public.listening_items enable row level security;
+revoke all on table public.listening_tracks, public.listening_items from anon, authenticated;
+grant select on table public.listening_tracks, public.listening_items to anon, authenticated;
+
+drop policy if exists "Lecture publique des pistes publiées" on public.listening_tracks;
+create policy "Lecture publique des pistes publiées" on public.listening_tracks
+  for select using (status in ('published', 'archived'));
+drop policy if exists "Lecture publique des exercices Listening publiés" on public.listening_items;
+create policy "Lecture publique des exercices Listening publiés" on public.listening_items
+  for select using (status in ('published', 'archived'));
+
+-- Tirage d'une série (élèves) : exercices publiés, inédits d'abord, avec leur piste audio.
+create or replace function public.listening_pick(
+  p_part int default 2, p_limit int default 12, p_difficulty int default null, p_category text default null,
+  p_exclude text[] default '{}', p_seed double precision default null
+) returns jsonb language plpgsql stable as $$
+declare
+  v_r double precision := coalesce(p_seed, random());
+  v_ids uuid[] := '{}';
+  v_phase int;
+  v_limit int := least(greatest(coalesce(p_limit, 12), 1), 60);
+  v_ex text[] := coalesce(p_exclude, '{}');
+begin
+  for v_phase in 1 .. 4 loop
+    exit when cardinality(v_ids) >= v_limit;
+    exit when v_phase > 2 and cardinality(v_ex) = 0;
+    v_ids := v_ids || array(
+      select i.id from public.listening_items i
+       where i.status = 'published' and i.part = p_part
+         and (p_difficulty is null or i.difficulty = p_difficulty)
+         and (p_category is null or i.category = p_category)
+         and (cardinality(v_ex) > 0 and i.slug = any(v_ex)) = (v_phase > 2)
+         and ((v_phase in (1, 3) and i.rand_key >= v_r) or (v_phase in (2, 4) and i.rand_key < v_r))
+       order by i.rand_key limit v_limit - cardinality(v_ids));
+  end loop;
+  return jsonb_build_object('items', coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id', i.id, 'slug', i.slug, 'part', i.part, 'prompt', i.prompt, 'transcript', i.transcript,
+      'options', i.options, 'correct_key', i.correct_key, 'difficulty', i.difficulty, 'category', i.category,
+      'theme', i.theme, 'audio_url', t.audio_url, 'duration_ms', t.duration_ms) order by i.rand_key)
+    from public.listening_items i left join public.listening_tracks t on t.id = i.track_id and t.status = 'published'
+    where i.id = any(v_ids)), '[]'::jsonb));
+end $$;
+
+-- Insertion en masse (serveur) : [{ref, item:{slug,prompt,transcript,options,correct_key,difficulty,
+-- category,theme,audio_url,duration_ms,speaker,provider,needs_review}}]. Les doublons exacts
+-- (même énoncé et mêmes réponses) sont ignorés : rejouer un lot est sans danger.
+create or replace function public.listening_insert_items(p_items jsonb, p_ctx jsonb) returns jsonb
+language plpgsql as $$
+declare
+  v_it jsonb;
+  v_x jsonb;
+  v_track uuid;
+  v_new public.listening_items;
+  v_inserted int := 0;
+  v_dups int := 0;
+  v_results jsonb := '[]'::jsonb;
+  v_status text := coalesce(p_ctx->>'status', 'draft');
+  v_source text := coalesce(p_ctx->>'source', 'import');
+  v_actor text := coalesce(p_ctx->>'actor', 'system');
+begin
+  if v_status not in ('draft', 'review') then raise exception 'Statut initial invalide'; end if;
+  for v_it in select * from jsonb_array_elements(coalesce(p_items, '[]'::jsonb)) loop
+    v_x := v_it->'item';
+    v_track := null;
+    if nullif(v_x->>'audio_url', '') is not null then
+      insert into public.listening_tracks (audio_url, duration_ms, speaker, provider, transcript, status)
+        values (v_x->>'audio_url', nullif(v_x->>'duration_ms', '')::int, v_x->>'speaker',
+                coalesce(nullif(v_x->>'provider', ''), 'recording'), v_x->>'transcript', 'published')
+        on conflict (audio_url) do update set audio_url = excluded.audio_url
+        returning id into v_track;
+    end if;
+    begin
+      insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, theme,
+                                          track_id, status, source, needs_review, created_by)
+        values (nullif(v_x->>'slug', ''), coalesce((v_it->>'part')::int, 2), v_x->>'prompt', v_x->>'transcript', v_x->'options',
+                v_x->>'correct_key', coalesce((v_x->>'difficulty')::int, 2), nullif(v_x->>'category', ''), nullif(v_x->>'theme', ''),
+                v_track, v_status, v_source, coalesce((v_x->>'needs_review')::boolean, false), v_actor)
+        returning * into v_new;
+      v_inserted := v_inserted + 1;
+      v_results := v_results || jsonb_build_object('ref', v_it->'ref', 'outcome', 'inserted', 'id', v_new.id, 'slug', v_new.slug);
+    exception when unique_violation then
+      v_dups := v_dups + 1;
+      v_results := v_results || jsonb_build_object('ref', v_it->'ref', 'outcome', 'duplicate');
+    end;
+  end loop;
+  return jsonb_build_object('inserted', v_inserted, 'duplicates', v_dups, 'results', v_results);
+end $$;
+
+create or replace function public.listening_set_status(p_ids uuid[], p_status text, p_actor text, p_ack boolean default false)
+returns jsonb language plpgsql as $$
+declare
+  v_changed int := 0;
+  v_skipped jsonb := '[]'::jsonb;
+  v_i public.listening_items;
+  v_id uuid;
+begin
+  if p_status not in ('draft', 'review', 'published', 'archived') then raise exception 'Statut invalide'; end if;
+  foreach v_id in array p_ids loop
+    select * into v_i from public.listening_items where id = v_id for update;
+    if not found or v_i.status = p_status then continue; end if;
+    if p_status = 'published' and v_i.needs_review and not p_ack then
+      v_skipped := v_skipped || jsonb_build_object('id', v_id, 'reason', 'needs_review'); continue;
+    end if;
+    update public.listening_items set status = p_status,
+      needs_review = case when p_status = 'published' and p_ack then false else needs_review end where id = v_id;
+    v_changed := v_changed + 1;
+  end loop;
+  return jsonb_build_object('changed', v_changed, 'skipped', v_skipped);
+end $$;
+
+create or replace function public.listening_admin_list(p_status text default null, p_limit int default 25, p_offset int default 0)
+returns jsonb language sql stable as $$
+  select jsonb_build_object(
+    'total', (select count(*) from public.listening_items where p_status is null or status = p_status),
+    'rows', coalesce((select jsonb_agg(to_jsonb(x)) from (
+        select i.id, i.slug, i.part, i.prompt, i.options, i.correct_key, i.difficulty, i.category, i.status, i.source,
+               i.needs_review, i.created_at, t.audio_url
+          from public.listening_items i left join public.listening_tracks t on t.id = i.track_id
+         where p_status is null or i.status = p_status
+         order by i.created_at desc, i.id
+         limit least(greatest(p_limit, 1), 100) offset greatest(p_offset, 0)) x), '[]'::jsonb))
+$$;
+
+do $$
+declare f text;
+begin
+  foreach f in array array['listening_insert_items(jsonb,jsonb)', 'listening_set_status(uuid[],text,text,boolean)', 'listening_admin_list(text,int,int)'] loop
+    execute format('revoke all on function public.%s from public, anon, authenticated', f);
+    execute format('grant execute on function public.%s to service_role', f);
+  end loop;
+  execute 'revoke all on function public.listening_pick(int,int,int,text,text[],double precision) from public';
+  execute 'grant execute on function public.listening_pick(int,int,int,text,text[],double precision) to anon, authenticated, service_role';
+end $$;
+
+-- ===== listening_seed.sql =====
+-- Listening Partie 2 : données de départ générées depuis data/listening.json (npm run listening:generate).
+-- À exécuter après supabase/listening_bank.sql. Idempotent : relancer ne crée aucun doublon (clé : slug).
+-- Les exercices sont PUBLIÉS (contenu déjà validé) ; aucun fichier audio n'est créé : la synthèse vocale
+-- du navigateur reste utilisée tant qu'un enregistrement n'est pas référencé (champ `audio` du JSON).
+
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-01', 2, 'When does the new accountant start working here?', 'When does the new accountant start working here? A. On the second floor. B. Next Monday, I think. C. She has ten years of experience.', '[{"key":"A","text":"On the second floor."},{"key":"B","text":"Next Monday, I think."},{"key":"C","text":"She has ten years of experience."}]'::jsonb, 'B', 2, 'listening-wh', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-02', 2, 'Where should I put these shipping boxes?', 'Where should I put these shipping boxes? A. I''d like to order two of them. B. They shipped them yesterday. C. Just leave them by the loading dock.', '[{"key":"A","text":"I''d like to order two of them."},{"key":"B","text":"They shipped them yesterday."},{"key":"C","text":"Just leave them by the loading dock."}]'::jsonb, 'C', 2, 'listening-wh', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-03', 2, 'Who is organizing the staff retreat this year?', 'Who is organizing the staff retreat this year? A. Ms. Alvarez from Human Resources. B. In late September, I believe. C. It''s at a lakeside resort.', '[{"key":"A","text":"Ms. Alvarez from Human Resources."},{"key":"B","text":"In late September, I believe."},{"key":"C","text":"It''s at a lakeside resort."}]'::jsonb, 'A', 2, 'listening-wh', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-04', 2, 'Why was the client meeting postponed?', 'Why was the client meeting postponed? A. At two o''clock in the afternoon. B. The presenter is stuck at the airport. C. I''ve already sent the invitation.', '[{"key":"A","text":"At two o''clock in the afternoon."},{"key":"B","text":"The presenter is stuck at the airport."},{"key":"C","text":"I''ve already sent the invitation."}]'::jsonb, 'B', 2, 'listening-wh', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-05', 2, 'How can I reserve a conference room?', 'How can I reserve a conference room? A. Use the online booking system. B. It holds about twenty people. C. Yes, the projector works well.', '[{"key":"A","text":"Use the online booking system."},{"key":"B","text":"It holds about twenty people."},{"key":"C","text":"Yes, the projector works well."}]'::jsonb, 'A', 2, 'listening-wh', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-06', 2, 'Have you finished the sales presentation yet?', 'Have you finished the sales presentation yet? A. Almost, I only need to add the charts. B. No, the presentation room is full. C. She presented it last year.', '[{"key":"A","text":"Almost, I only need to add the charts."},{"key":"B","text":"No, the presentation room is full."},{"key":"C","text":"She presented it last year."}]'::jsonb, 'A', 2, 'listening-yes-no', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-07', 2, 'Is the printer on the third floor working?', 'Is the printer on the third floor working? A. I''ll print three copies. B. Yes, the third quarter was strong. C. The technician fixed it this morning.', '[{"key":"A","text":"I''ll print three copies."},{"key":"B","text":"Yes, the third quarter was strong."},{"key":"C","text":"The technician fixed it this morning."}]'::jsonb, 'C', 2, 'listening-yes-no', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-08', 2, 'Would you like to meet on Tuesday or Wednesday?', 'Would you like to meet on Tuesday or Wednesday? A. Wednesday works better for me. B. Yes, I would like some tea. C. At the downtown office.', '[{"key":"A","text":"Wednesday works better for me."},{"key":"B","text":"Yes, I would like some tea."},{"key":"C","text":"At the downtown office."}]'::jsonb, 'A', 2, 'listening-choice', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-09', 2, 'Should we send the contract by e-mail or by courier?', 'Should we send the contract by e-mail or by courier? A. The contract is thirty pages long. B. It needs an original signature, so by courier. C. No, I don''t have the e-mail address.', '[{"key":"A","text":"The contract is thirty pages long."},{"key":"B","text":"It needs an original signature, so by courier."},{"key":"C","text":"No, I don''t have the e-mail address."}]'::jsonb, 'B', 2, 'listening-choice', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-10', 2, 'Could you help me carry these files to the archive room?', 'Could you help me carry these files to the archive room? A. The files are in alphabetical order. B. Yes, he carries a briefcase. C. Sure, I''ll take half of them.', '[{"key":"A","text":"The files are in alphabetical order."},{"key":"B","text":"Yes, he carries a briefcase."},{"key":"C","text":"Sure, I''ll take half of them."}]'::jsonb, 'C', 2, 'listening-request', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-11', 2, 'Why don''t we order lunch for the training session?', 'Why don''t we order lunch for the training session? A. The training starts at nine. B. Good idea. I''ll check the menu options. C. He ordered it last week.', '[{"key":"A","text":"The training starts at nine."},{"key":"B","text":"Good idea. I''ll check the menu options."},{"key":"C","text":"He ordered it last week."}]'::jsonb, 'B', 2, 'listening-request', null, 'published', 'json') on conflict (slug) do nothing;
+insert into public.listening_items (slug, part, prompt, transcript, options, correct_key, difficulty, category, track_id, status, source) values ('l2-12', 2, 'I think the projector in Room B needs a new bulb.', 'I think the projector in Room B needs a new bulb. A. Room B is on the left. B. The meeting starts in an hour. C. I''ll tell maintenance right away.', '[{"key":"A","text":"Room B is on the left."},{"key":"B","text":"The meeting starts in an hour."},{"key":"C","text":"I''ll tell maintenance right away."}]'::jsonb, 'C', 2, 'listening-statement', null, 'published', 'json') on conflict (slug) do nothing;
+
+-- L'API prend en compte les nouvelles tables immédiatement.
+notify pgrst, 'reload schema';

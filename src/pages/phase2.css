@@ -1,3 +1,4 @@
+/* Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou. */
 /* Exercices, examen blanc, statistiques, revision, Listening : meme langage visuel que lexora.css. */
 .lexora-exercises{min-height:100vh}
 .lexora-exercises .lexora-practice-main{padding-top:36px;padding-bottom:72px}
@@ -70,6 +71,7 @@
 .lexora-scorebig{font-family:"Space Grotesk",sans-serif;font-size:72px;font-weight:700;letter-spacing:-.04em;color:var(--ink);line-height:1}
 .lexora-rows{display:grid;gap:10px;margin:16px 0}
 .lexora-row{display:grid;grid-template-columns:140px 1fr 90px;gap:14px;align-items:center;font-size:14px}
+.lexora-row--skill{grid-template-columns:1fr 160px 150px}
 .lexora-bar{height:10px;border-radius:99px;background:var(--track);overflow:hidden}
 .lexora-bar div{height:100%;background:var(--ink);border-radius:99px}
 .lexora-bar[data-tone=low] div{background:var(--coral)}
@@ -86,7 +88,7 @@
 .lexora-boxes span{font-size:12px;color:var(--muted)}
 .lexora-player{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:18px;border:1px solid var(--line);border-radius:20px;background:var(--bg);margin-bottom:18px}
 .lexora-transcript{border-top:1px solid var(--line);margin-top:16px;padding-top:12px;font-size:14px;line-height:1.7;color:#3E424C}
-@media(max-width:700px){.lexora-row{grid-template-columns:1fr}.lexora-boxes{grid-template-columns:repeat(3,minmax(0,1fr))}.lexora-scorebig{font-size:56px}}
+@media(max-width:700px){.lexora-row,.lexora-row--skill{grid-template-columns:1fr}.lexora-boxes{grid-template-columns:repeat(3,minmax(0,1fr))}.lexora-scorebig{font-size:56px}}
 @media(prefers-reduced-motion:reduce){.lexora-progressline div{transition:none}}
 .lexora-linkbutton{background:none;border:0;padding:4px 0;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;text-decoration:underline}
 .lexora-linkbutton:hover{color:var(--ink)}
@@ -107,7 +109,7 @@ main:focus{outline:none}
 .lexora-exercises .lexora-choice[class*="border-red"] svg{color:var(--bad)}
 .lexora-exercises .lexora-choice[class*="border-emerald"] svg{color:var(--ink)}
 .lexora-exercises .lexora-cta{min-height:56px;font-size:16px;font-weight:700;border-radius:999px}
-.lexora-exercises .lexora-cta:disabled{background:var(--line2);color:#fff;opacity:1}
+.lexora-exercises .lexora-cta:disabled{background:var(--track);color:var(--muted);opacity:1}
 .lexora-exercises .lexora-next{min-height:52px;border-radius:999px;background:var(--ink);color:#fff;font-weight:700}
 .lexora-exercises .lexora-next:hover{background:#000}
 

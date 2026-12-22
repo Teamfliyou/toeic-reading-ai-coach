@@ -1,5 +1,7 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import AuthButton from "@/components/AuthButton";
 import SettingsButton from "@/components/SettingsButton";
+import { useAuth } from "@/lib/AuthContext";
 import { currentStreak } from "@/lib/stats";
 import { myAttempts } from "@/lib/tracker";
 
@@ -18,6 +20,7 @@ const ITEMS: { id: NavId; label: string; href: string }[] = [
 
 /** Barre de navigation commune à toutes les pages (design Lernoviq). */
 export default function TopNav({ active = "none" }: { active?: NavId }) {
+  const { user } = useAuth();
   const streak = currentStreak(myAttempts());
   return (
     <header className="lexora-nav">
@@ -45,8 +48,8 @@ export default function TopNav({ active = "none" }: { active?: NavId }) {
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#C5F04A" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5.3 2 1.5 3 2.5 3 0-3-1-6 .5-9.5z" /></svg>
             {streak} jour{streak > 1 ? "s" : ""}
           </span>
-          <AuthButton />
-          <SettingsButton />
+          {/* Les deux ouvrent « Mon compte » : un seul bouton à la fois. */}
+          {user ? <AuthButton /> : <SettingsButton />}
         </div>
       </div>
     </header>

@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
@@ -30,6 +31,15 @@ export default defineConfig({
           }
           const { handleCoach } = await import("./server/coach.mjs");
           await handleCoach(req, res);
+        });
+        server.middlewares.use("/api/course", async (req, res) => {
+          if (req.method !== "POST") {
+            res.statusCode = 405;
+            res.end("Method Not Allowed");
+            return;
+          }
+          const { handleCourse } = await import("./server/course.mjs");
+          await handleCourse(req, res);
         });
         server.middlewares.use("/api/report", async (req, res) => {
           if (req.method !== "POST") {

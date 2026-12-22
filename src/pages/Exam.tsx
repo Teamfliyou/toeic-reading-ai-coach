@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import TopNav from "@/components/TopNav";
 import type { Passage, Question } from "@/lib/types";
@@ -94,6 +95,11 @@ export default function Exam() {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
   const enteredAt = useRef(performance.now());
+  // Nouvelle question, demande de confirmation ou résultats : on repart du haut de la page.
+  const finishedAt = state?.finishedAt;
+  // Accolades nécessaires : scrollTo renvoie une promesse dans les navigateurs récents.
+  useEffect(() => { window.scrollTo(0, 0); }, [index, finishedAt]);
+  useEffect(() => { if (confirmEnd) window.scrollTo(0, 0); }, [confirmEnd]);
 
   // Tire et compose un examen (parties 5, 6, 7) sans jamais charger toute la banque.
   const prepare = useCallback(async () => {

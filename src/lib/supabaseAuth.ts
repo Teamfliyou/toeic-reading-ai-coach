@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Authentification Supabase (client léger, sans dépendance npm).
 //
 // On utilise l'API REST d'authentification de Supabase directement, comme
@@ -6,6 +7,7 @@
 // expiration. Seul le jeton de l'utilisateur est manipulé côté navigateur :
 // jamais la clé DeepSeek.
 
+import { parseAuthRedirect, type AuthRedirect } from "./authRedirect";
 import { supabaseUrl, supabasePublishableKey } from "./supabaseConfig";
 
 export const SESSION_STORAGE_KEY = "lernoviq_auth_session";
@@ -169,6 +171,7 @@ export function friendlyMessage(raw: string | undefined, status: number): string
   if (text.includes("email not confirmed")) return "Adresse e-mail non confirmée : ouvrez le message reçu puis reconnectez-vous.";
   if (text.includes("already registered") || text.includes("already been registered")) return "Un compte existe déjà avec cette adresse : connectez-vous.";
   if (text.includes("password should be") || text.includes("weak")) return "Mot de passe trop faible : 8 caractères minimum, mélangez lettres et chiffres.";
+  if (text.includes("different from the old")) return "Choisissez un mot de passe différent de l'ancien.";
   if (text.includes("rate limit") || status === 429) return "Trop de tentatives. Patientez quelques minutes puis réessayez.";
   return raw || "Échec de l'authentification.";
 }
@@ -216,7 +219,7 @@ export async function signUp(
   password: string,
   remember = true
 ): Promise<{ needsConfirmation: boolean }> {
-  const data = await request("/auth/v1/signup", {
+  const data = await request(`/auth/v1/signup${redirectQuery()}`, {
     method: "POST",
     body: JSON.stringify({ email: email.trim(), password }),
   });
@@ -229,9 +232,34 @@ export async function signUp(
   return { needsConfirmation: true };
 }
 
+/** Les liens reçus par e-mail doivent ramener sur ce site (adresse à autoriser dans Supabase). */
+function redirectQuery(): string {
+  return typeof window === "undefined" ? "" : `?redirect_to=${encodeURIComponent(`${window.location.origin}/`)}`;
+}
+
+/** Lit le retour d'un lien reçu par e-mail et retire aussitôt les jetons de l'adresse. */
+export function takeAuthRedirect(): AuthRedirect | null {
+  if (typeof window === "undefined") return null;
+  const redirect = parseAuthRedirect(window.location.hash);
+  if (redirect) window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#/`);
+  return redirect;
+}
+
+/** Ouvre la session portée par un lien d'e-mail ; avec `password`, enregistre d'abord le nouveau mot de passe. */
+export async function openRedirectSession(link: Extract<AuthRedirect, { accessToken: string }>, password?: string): Promise<void> {
+  const user = (await request("/auth/v1/user", {
+    method: password ? "PUT" : "GET",
+    headers: { Authorization: `Bearer ${link.accessToken}` },
+    ...(password ? { body: JSON.stringify({ password }) } : {}),
+  })) as TokenResponse["user"];
+  const session = toSession({ access_token: link.accessToken, refresh_token: link.refreshToken, expires_in: link.expiresIn, user });
+  if (!session) throw new Error("Ce lien n'est plus valide. Demandez-en un nouveau.");
+  setSession(session);
+}
+
 /** Envoie un e-mail de réinitialisation du mot de passe. */
 export async function resetPassword(email: string): Promise<void> {
-  await request("/auth/v1/recover", { method: "POST", body: JSON.stringify({ email: email.trim() }) });
+  await request(`/auth/v1/recover${redirectQuery()}`, { method: "POST", body: JSON.stringify({ email: email.trim() }) });
 }
 
 /** Déconnexion (la session locale est effacée même si l'appel échoue). */

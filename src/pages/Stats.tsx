@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useEffect, useMemo, useState } from "react";
 import TopNav from "@/components/TopNav";
 import { computeStats, currentStreak, type Rate } from "@/lib/stats";
@@ -83,7 +84,7 @@ export default function Stats() {
           </section>
         ) : (
           <>
-            <section className="lexora-stats" style={{ gridTemplateColumns: "repeat(4,minmax(0,1fr))" }} aria-label="Chiffres clés">
+            <section className="lexora-stats lexora-stats--4" aria-label="Chiffres clés">
               <div className="lexora-card"><p className="lexora-statlabel">Réponses</p><p className="lexora-statvalue">{stats.overall.total}</p></div>
               <div className="lexora-card"><p className="lexora-statlabel">Taux de réussite</p><p className="lexora-statvalue">{stats.overall.rate} %</p></div>
               <div className="lexora-card"><p className="lexora-statlabel">Temps moyen / question</p><p className="lexora-statvalue">{seconds === null ? "—" : `${seconds} s`}</p></div>

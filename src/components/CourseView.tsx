@@ -1,3 +1,4 @@
+// Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useState } from "react";
 import type { Course, CourseExercise, ChoiceKey } from "@/lib/courses";
 
@@ -36,9 +37,9 @@ export default function CourseView({ course, label }: { course: Course; label: s
       <h2 style={{ fontSize: 28, letterSpacing: "-.02em" }}>{course.title}</h2>
 
       <section className="coach-block coach-diagnostic">
-        <h3>Ce que ton professeur a remarqué</h3>
+        <h3>Ce que votre professeur a remarqué</h3>
         <p>{course.diagnostic}</p>
-        <p className="lexora-subtle">Analyse basée sur {course.mistakesCount} de tes réponses fausses.</p>
+        <p className="lexora-subtle">Analyse basée sur {course.mistakesCount} de vos réponses fausses.</p>
       </section>
 
       <section className="coach-block">
@@ -67,11 +68,11 @@ export default function CourseView({ course, label }: { course: Course; label: s
       )}
 
       <section className="coach-block">
-        <h3>À toi de jouer</h3>
+        <h3>À vous de jouer</h3>
         {course.exercises.map((exercise, i) => <Exercise key={i} exercise={exercise} index={i} />)}
       </section>
 
-      {course.goal && <p className="coach-goal"><strong>Objectif de ta prochaine séance :</strong> {course.goal}</p>}
+      {course.goal && <p className="coach-goal"><strong>Objectif de votre prochaine séance :</strong> {course.goal}</p>}
     </article>
   );
 }
