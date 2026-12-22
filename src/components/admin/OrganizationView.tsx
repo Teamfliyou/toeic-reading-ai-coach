@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { BILLING_LABELS, STATUS_LABELS, billingOf, contractAlert, type Organization } from "@/lib/organizations";
 import { plural } from "./OrganizationsTab";
+import OrgAccess from "./OrgAccess";
 import OrgDetails from "./OrgDetails";
 import OrgLimits from "./OrgLimits";
 import OrgPayments from "./OrgPayments";
@@ -36,6 +37,7 @@ export default function OrganizationView({ organization, onBack, onChange }: { o
         </div>
         <button type="button" className="lexora-primary" onClick={() => setImporting(true)}>Importer des élèves</button>
       </section>
+      <OrgAccess organization={organization} onChange={onChange} />
       <div className="adm-views" role="group" aria-label="Sections de l'organisation">
         {(Object.keys(VIEWS) as (keyof typeof VIEWS)[]).map((key) => <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>{VIEWS[key]}</button>)}
       </div>

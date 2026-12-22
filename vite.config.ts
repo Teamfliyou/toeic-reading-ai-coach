@@ -58,6 +58,10 @@ export default defineConfig({
           const { handleQuoteRequest } = await import("./server/quote-requests.mjs");
           await handleQuoteRequest(req, res);
         });
+        server.middlewares.use("/api/school", async (req, res) => {
+          const { handleSchool } = await import("./server/school.mjs");
+          await handleSchool(req, res);
+        });
         server.middlewares.use("/api/health", async (_req, res) => {
           const { handleHealth } = await import("./server/explain.mjs");
           handleHealth(_req, res);

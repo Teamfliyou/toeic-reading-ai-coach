@@ -40,6 +40,14 @@ language sql stable security definer set search_path = '' as $$
     and e.created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc';
 $$;
 
+-- Compte créé pour une école dont l'accès est coupé (et par aucune autre école ouverte). Un compte personnel n'est jamais coupé.
+create or replace function public.account_suspended(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce(bool_and(o.status in ('paused', 'ended')) and bool_and(s.managed), false)
+  from public.organization_students s join public.organizations o on o.id = s.organization_id
+  where s.user_id = p_user;
+$$;
+
 -- Réservation d'un élève connecté : limite personnelle, puis contrôles habituels (ai_reserve_explain).
 create or replace function public.ai_reserve_explain_student(
   p_user uuid, p_default_cents int, p_eur_per_usd numeric,
@@ -51,6 +59,7 @@ declare v_rules jsonb;
 begin
   -- Un cours et une explication demandés en même temps ne doivent pas dépasser la limite à deux.
   perform pg_advisory_xact_lock(hashtext('ai_student:' || p_user));
+  if public.account_suspended(p_user) then return jsonb_build_object('ok', false, 'reason', 'suspended'); end if;
   v_rules := public.ai_student_rules(p_user, p_default_cents);
   if (v_rules->>'cents')::int = 0
     or (public.ai_student_spent(p_user) + p_estimated_usd) * p_eur_per_usd * 100 > (v_rules->>'cents')::int then
@@ -178,7 +187,7 @@ do $$
 declare f text;
 begin
   foreach f in array array[
-    'setting_read(text)', 'setting_write(text, jsonb, text)', 'ai_student_rules(uuid, int)', 'ai_student_spent(uuid)',
+    'setting_read(text)', 'setting_write(text, jsonb, text)', 'ai_student_rules(uuid, int)', 'ai_student_spent(uuid)', 'account_suspended(uuid)',
     'ai_reserve_explain_student(uuid, int, numeric, text, int, int, int, numeric, text, numeric, numeric)',
     'org_limits(uuid)', 'org_limits_save(uuid, int, int, int)', 'org_student_limit_save(uuid, uuid, int)', 'limits_overview(int, text)',
     'quote_list()', 'quote_save(uuid, uuid, jsonb, text, text)', 'quote_status(uuid, text)', 'quote_delete(uuid)'

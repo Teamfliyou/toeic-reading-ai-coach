@@ -413,6 +413,8 @@ export async function handleAiEndpoint(req, res, spec) {
             "Le budget mensuel d'explications IA est atteint ; les exercices restent accessibles.",
           student_budget:
             "Vous avez utilisé tout votre budget IA du mois. Il se renouvelle le 1er du mois prochain ; les exercices restent accessibles.",
+          suspended:
+            "L'accès de votre établissement est suspendu. Contactez votre établissement.",
           in_flight: "Une explication est déjà en cours pour ce compte.",
           unavailable: "Service d'explications IA temporairement indisponible.",
         };

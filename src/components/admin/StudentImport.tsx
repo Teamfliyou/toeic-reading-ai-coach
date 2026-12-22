@@ -1,6 +1,7 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useEffect, useMemo, useState } from "react";
 import { adminRequest } from "@/lib/bank/api";
+import type { Requester } from "@/lib/school";
 import { downloadFile } from "@/lib/bank/template";
 import { FIELD_LABELS, IMPORT_CHUNK, linksFile, readStudentBytes, readStudentText, templateFile, toStudents, type StudentField, type StudentMapping, type StudentResult, type StudentTable } from "@/lib/studentImport";
 import { activationUrl } from "@/lib/activation";
@@ -13,7 +14,7 @@ const PREVIEW = 8;
 const slug = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "organisation";
 
 /** Import d'une liste d'élèves : fichier ou texte collé, vérification, création des comptes, liens d'activation. */
-export default function StudentImport({ organization, onImported, onClose }: { organization: Organization; onImported: () => Promise<void>; onClose: () => void }) {
+export default function StudentImport({ organization, onImported, onClose, request = adminRequest, places }: { organization: Pick<Organization, "id" | "name">; onImported: () => Promise<void>; onClose: () => void; request?: Requester; places?: number | null }) {
   const [table, setTable] = useState<StudentTable | null>(null);
   const [mapping, setMapping] = useState<StudentMapping | null>(null);
   const [pasted, setPasted] = useState("");
@@ -67,7 +68,7 @@ export default function StudentImport({ organization, onImported, onClose }: { o
         const chunk = rows.slice(i, i + IMPORT_CHUNK).map(({ firstName, lastName, email, group }) => ({ firstName, lastName, email, group }));
         try {
           // Pas de nouvel essai automatique : un bloc rejoué ne redonnerait pas les liens.
-          const response = await adminRequest<{ results: StudentResult[] }>("org-import", { organizationId: organization.id, students: chunk });
+          const response = await request<{ results: StudentResult[] }>("org-import", { organizationId: organization.id, students: chunk });
           all = [...all, ...response.results];
         } catch (e) {
           all = [...all, ...rows.slice(i).map((r) => ({ firstName: r.firstName, lastName: r.lastName, email: r.email, group: r.group, status: "error" as const, message: "Non traité" }))];
@@ -93,6 +94,7 @@ export default function StudentImport({ organization, onImported, onClose }: { o
   }
 
   const total = valid.length;
+  const short = typeof places === "number" && valid.length > places;
   const progress = total ? Math.min(100, Math.round((results.length / total) * 100)) : 0;
   return (
     <div className="adm-stack">
@@ -143,10 +145,11 @@ export default function StudentImport({ organization, onImported, onClose }: { o
               <ul>{invalid.slice(0, 100).map((s) => <li key={s.n}>Ligne {s.n} : {s.problem}{s.email && ` (${s.email})`}</li>)}</ul>
             </details>
           )}
-          <p className="lexora-subtle adm-flush">Chaque nouvel élève reçoit un lien personnel pour choisir lui-même son mot de passe. Aucun e-mail n'est envoyé : vous téléchargerez les liens pour les distribuer. Un élève déjà inscrit est simplement rattaché à l'organisation.</p>
+          <p className="lexora-subtle adm-flush">Chaque nouvel élève reçoit un lien personnel pour choisir lui-même son mot de passe. Aucun e-mail n'est envoyé : vous téléchargerez les liens pour les distribuer. {places === undefined ? "Un élève déjà inscrit est simplement rattaché à l'organisation." : "Si un élève a déjà un compte Lernoviq, contactez-nous pour le rattacher."}</p>
+          {short && <p role="alert" className="lexora-notice adm-flush">Il vous reste {places} place{places! > 1 ? "s" : ""} pour {valid.length} élèves. Réduisez la liste, ou contactez Lernoviq pour ajouter des places.</p>}
           <div className="adm-actions">
             <button type="button" className="lexora-secondary" onClick={() => { setTable(null); setPhase("choose"); }}>Changer de liste</button>
-            <button type="button" className="lexora-primary" disabled={!valid.length} onClick={() => run(valid, [])}>Importer {valid.length} élève{valid.length > 1 ? "s" : ""}</button>
+            <button type="button" className="lexora-primary" disabled={!valid.length || short} onClick={() => run(valid, [])}>Importer {valid.length} élève{valid.length > 1 ? "s" : ""}</button>
           </div>
         </section>
       )}

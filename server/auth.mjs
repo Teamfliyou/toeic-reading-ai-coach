@@ -5,6 +5,8 @@
 // valide lui-même la signature du JWT puis renvoie l'utilisateur. Un cache
 // mémoire à durée courte évite un appel réseau à chaque requête.
 
+import { createHash } from "node:crypto";
+
 const cache = new Map(); // empreinte du jeton -> { user, expiresAt }
 const TTL_MS = 60_000;
 const MAX_ENTRIES = 1000;
@@ -22,15 +24,8 @@ export function authConfigured() {
   return config() !== null;
 }
 
-/** Empreinte non cryptographique, suffisante comme clé de cache mémoire. */
-function fingerprint(token) {
-  let hash = 2166136261;
-  for (let i = 0; i < token.length; i += 1) {
-    hash ^= token.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(36);
-}
+/** Clé de cache : l'empreinte doit résister aux collisions, sinon un faux jeton pourrait ouvrir le compte d'un autre. */
+const fingerprint = (token) => createHash("sha256").update(token).digest("base64");
 
 /** Extrait le jeton d'un en-tête `Authorization: Bearer <token>`. */
 export function bearerToken(req) {

@@ -13,16 +13,16 @@ import { recordAudit } from "./audit.mjs";
 export const MAX_IMPORT_ROWS = 25;
 const CONCURRENCY = 5;
 export const LINK_DAYS = 30;
-const MAX_LINKS = 200;
+export const MAX_LINKS = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
 
-const ACTIONS = new Set(["org-list", "org-create", "org-delete", "org-students", "org-import", "org-student-links", "org-student-update", "org-student-remove", "org-student-delete", "org-update", "org-payments", "org-payment-save", "org-payment-delete"]);
+const ACTIONS = new Set(["org-list", "org-create", "org-delete", "org-students", "org-import", "org-student-links", "org-student-update", "org-student-remove", "org-student-delete", "org-update", "org-payments", "org-payment-save", "org-payment-delete", "org-access", "org-managers", "org-manager-remove"]);
 export const isOrgAction = (action) => ACTIONS.has(action);
 
-const fail = (message, status = 400) => new BankError(message, { status, expose: true });
-const text = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
-const uuid = (value) => {
+export const fail = (message, status = 400) => new BankError(message, { status, expose: true });
+export const text = (value, max) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, max) : "");
+export const uuid = (value) => {
   if (typeof value !== "string" || !UUID.test(value)) throw fail("Identifiant invalide.");
   return value;
 };
@@ -32,11 +32,11 @@ const orgName = (value) => {
   return name;
 };
 
-async function db(name, args) {
+export async function db(name, args) {
   try {
     return await rpc(name, args);
   } catch (error) {
-    if (/^Migration manquante/.test(error.message)) throw fail("Migration manquante : exécutez supabase/organizations.sql dans Supabase (SQL Editor).", 503);
+    if (/^Migration manquante/.test(error.message)) throw fail("Migration manquante : exécutez supabase/production_a_executer.sql dans Supabase (SQL Editor).", 503);
     throw error;
   }
 }
@@ -89,7 +89,7 @@ export function normalizeStudents(rows) {
 }
 
 /** Crée un lien par élève et renvoie Map(identifiant → jeton) ; les liens précédents sont annulés. */
-async function createLinks(organizationId, userIds) {
+export async function createLinks(organizationId, userIds) {
   const tokens = new Map(userIds.map((id) => [id, randomBytes(32).toString("base64url")]));
   const done = await db("org_activation_create", {
     p_org: organizationId, p_days: LINK_DAYS,
@@ -99,12 +99,16 @@ async function createLinks(organizationId, userIds) {
   return new Map([...tokens].filter(([id]) => accepted.has(id)));
 }
 
-export async function importStudents(organizationId, rows) {
+/**
+ * `school` : import fait par l'école elle-même. Ses places sont alors limitées, et elle ne peut pas
+ * rattacher un compte existant : elle verrait les résultats d'une personne qui n'a rien accepté.
+ */
+export async function importStudents(organizationId, rows, { school = false } = {}) {
   const students = normalizeStudents(rows);
   const emails = students.filter((s) => !s.message).map((s) => s.email);
   const found = await db("org_find_accounts", { p_org: organizationId, p_emails: emails });
   const accounts = new Map(found.accounts.map((a) => [a.email, a]));
-  const link = (student, userId, managed) => db("org_add_student", {
+  const link = (student, userId, managed) => db(school ? "school_add_student" : "org_add_student", {
     p_org: organizationId, p_user: userId, p_email: student.email,
     p_first: student.firstName, p_last: student.lastName, p_group: student.group, p_managed: managed,
   });
@@ -114,6 +118,7 @@ export async function importStudents(organizationId, rows) {
     try {
       const existing = accounts.get(student.email);
       if (existing) {
+        if (school && !existing.member) return { ...student, status: "error", message: "Un compte existe déjà avec cette adresse. Contactez Lernoviq pour le rattacher." };
         await link(student, existing.id, existing.managed);
         return { ...student, status: existing.member ? "already" : "linked" };
       }
@@ -201,7 +206,7 @@ export function parsePayment(body) {
 }
 
 /** Élève de l'organisation dont le compte est géré par l'administration (jamais un compte personnel). */
-async function managedStudent(organizationId, userId) {
+export async function managedStudent(organizationId, userId) {
   const student = (await db("org_students", { p_org: organizationId })).find((s) => s.id === userId);
   if (!student) throw fail("Élève introuvable dans cette organisation.", 404);
   if (!student.managed) throw fail("Cet élève a créé son compte lui-même : l'administration ne peut pas le modifier.", 403);
@@ -236,6 +241,19 @@ export async function handleOrgAction(action, { req, res, user, json, readBody }
       const details = parseDetails(body);
       await db("org_update", { p_id: id, p_details: details });
       await audit("org.update", details.name, { status: details.status });
+      return json(res, 200, { ok: true });
+    }
+    if (action === "org-access") {
+      if (typeof body.open !== "boolean") throw fail("Choix invalide.");
+      const { name } = await db("org_set_status", { p_id: id, p_status: body.open ? "active" : "paused" });
+      await audit("org.access", name, { ouvert: body.open });
+      return json(res, 200, { ok: true });
+    }
+    if (action === "org-managers") return json(res, 200, { managers: await db("org_managers", { p_org: id }) });
+    if (action === "org-manager-remove") {
+      const managerId = uuid(body.managerId);
+      await db("org_manager_remove", { p_org: id, p_user: managerId });
+      await audit("org.manager_remove", managerId, { organisation: id });
       return json(res, 200, { ok: true });
     }
     if (action === "org-payments") return json(res, 200, { payments: await db("org_payments", { p_org: id }) });

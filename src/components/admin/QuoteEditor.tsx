@@ -10,7 +10,9 @@ interface Props {
   settings: QuoteSettings; organizations: Organization[]; limits: LimitsInfo;
   /** Demande à l'origine du devis : ses informations sont reprises. */
   request?: QuoteRequest | null;
-  onCancel: () => void; onSaved: (id: string, warning: string) => Promise<void>;
+  onCancel: () => void;
+  /** `token` : lien à transmettre, si le devis vient d'être proposé à l'école. */
+  onSaved: (id: string, warning: string, token?: string) => Promise<void>;
 }
 
 /** Création ou modification d'un devis ; choisir une école reprend ses élèves, son contrat et sa limite IA. */
@@ -28,7 +30,7 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
     issuedOn: keepDates ? initial.issuedOn : today(), validUntil: keepDates ? initial.validUntil : addDays(today(), settings.validityDays),
     students: String(initial?.students ?? request?.students ?? ""), months: String(initial?.months ?? request?.months ?? 12),
     limit: centsText(firstLimit), fee: centsText(initial?.feeCents ?? offer?.feeCents ?? settings.feeCents),
-    discountPct: String(initial?.discountPct ?? 0), vatPct: String(initial?.vatPct ?? settings.vatPct),
+    discountPct: String(initial?.discountPct ?? request?.discountPct ?? 0), vatPct: String(initial?.vatPct ?? settings.vatPct),
     vatNote: initial?.vatNote ?? settings.vatNote, terms: initial?.terms ?? settings.terms,
   });
   const [daily, setDaily] = useState(String(initial?.daily ?? offer?.daily ?? limits.daily));
@@ -42,7 +44,7 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
 
   const limitCents = parseCents(form.limit);
   const feeCents = parseCents(form.fee);
-  const description = custom ?? offerText(limitCents ?? 0, { costs: limits.costs, daily: Number(daily) || 0 });
+  const description = custom ?? offerText(limitCents ?? 0, { costs: limits.costs, daily: Number(daily) || 0 }, Boolean(request));
   const lines = extras.map((e) => ({ label: e.label, quantity: Number(e.quantity), unitCents: parseCents(e.unit) }));
   const valid = limitCents !== null && feeCents !== null && lines.every((l) => l.unitCents !== null);
   const numbers = {
@@ -76,15 +78,17 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
   }
   async function save(e: FormEvent) {
     e.preventDefault();
+    const propose = (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") === "propose";
     if (!valid) return setError("Un montant est invalide : écrivez par exemple 1 ou 2,50.");
     setBusy(true);
     setError("");
     try {
-      const { id, warning } = await adminRequest<{ id: string; warning: string }>("quote-save", {
+      const { id, warning, token } = await adminRequest<{ id: string; warning: string; token?: string }>("quote-save", {
+        propose,
         quoteId, requestId: request?.id ?? null, organizationId: orgId || null,
         quote: { ...numbers, company: companies[company], client, daily, issuedOn: form.issuedOn, validUntil: form.validUntil, description, vatNote: form.vatNote, terms: form.terms },
       });
-      await onSaved(id, warning);
+      await onSaved(id, warning, token);
     } catch (err) { setError(message(err)); setBusy(false); }
   }
 
@@ -147,7 +151,8 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
           ? <><h2 className="adm-flush">{euros(totals.unitCents)}</h2><span className="lexora-subtle">HT par élève et par mois. Indiquez le nombre d'élèves pour voir le total.</span></>
           : <><h2 className="adm-flush">{euros(totals.total)}{totals.vat > 0 && " TTC"}</h2><span className="lexora-subtle">{numbers.students} élève{numbers.students > 1 ? "s" : ""} × {numbers.months} mois × {euros(totals.unitCents)} · {euros(totals.net)} HT{totals.discount > 0 && ` après remise de ${euros(totals.discount)}`}{totals.vat > 0 && ` · TVA ${euros(totals.vat)}`}</span></>}</div>
         <button type="button" className="lexora-secondary" onClick={onCancel}>Annuler</button>
-        <button className="lexora-primary" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer le devis"}</button>
+        <button className={request?.email ? "lexora-secondary" : "lexora-primary"} disabled={busy}>{busy ? "Enregistrement…" : request?.email ? "Garder en brouillon" : "Enregistrer le devis"}</button>
+        {request?.email && <button className="lexora-primary" value="propose" disabled={busy}>Proposer à l'école</button>}
       </section>
     </form>
   );

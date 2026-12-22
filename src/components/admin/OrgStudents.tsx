@@ -1,6 +1,7 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { adminRequest } from "@/lib/bank/api";
+import type { Requester } from "@/lib/school";
 import { downloadFile } from "@/lib/bank/template";
 import { activationUrl } from "@/lib/activation";
 import { frDate, today, type Organization, type Student } from "@/lib/organizations";
@@ -14,7 +15,7 @@ const fullName = (s: Student) => `${s.firstName} ${s.lastName}`.trim();
 type Links = { studentId: string; token: string }[];
 
 /** Élèves d'une organisation : activation, activité, modification et retrait. */
-export default function OrgStudents({ organization, onChange, onImport }: { organization: Organization; onChange: () => Promise<void>; onImport: () => void }) {
+export default function OrgStudents({ organization, onChange, onImport, request = adminRequest, school = false }: { organization: Pick<Organization, "id" | "name">; onChange: () => Promise<void>; onImport: () => void; request?: Requester; school?: boolean }) {
   const [students, setStudents] = useState<Student[] | null>(null);
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("");
@@ -28,12 +29,12 @@ export default function OrgStudents({ organization, onChange, onImport }: { orga
 
   const load = useCallback(async () => {
     try {
-      setStudents((await adminRequest<{ students: Student[] }>("org-students", { organizationId })).students);
+      setStudents((await request<{ students: Student[] }>("org-students", { organizationId })).students);
     } catch (e) {
       setStudents((current) => current ?? []);
       setError(message(e));
     }
-  }, [organizationId]);
+  }, [organizationId, request]);
   useEffect(() => { void load(); }, [load]);
 
   const groups = useMemo(() => [...new Set((students ?? []).map((s) => s.group).filter(Boolean))], [students]);
@@ -56,7 +57,7 @@ export default function OrgStudents({ organization, onChange, onImport }: { orga
   const newLink = (s: Student) => {
     if (s.active && !window.confirm(`Créer un lien pour que ${s.email} choisisse un nouveau mot de passe ? L'ancien reste valable tant que l'élève n'a pas utilisé le lien.`)) return;
     void act(async () => {
-      const { links } = await adminRequest<{ links: Links }>("org-student-links", { organizationId, studentIds: [s.id] });
+      const { links } = await request<{ links: Links }>("org-student-links", { organizationId, studentIds: [s.id] });
       setLink({ email: s.email, url: activationUrl(window.location.origin, links[0].token) });
       await load();
     });
@@ -67,7 +68,7 @@ export default function OrgStudents({ organization, onChange, onImport }: { orga
       const tokens = new Map<string, string>();
       try {
         for (let i = 0; i < waiting.length; i += LINK_CHUNK) {
-          const { links } = await adminRequest<{ links: Links }>("org-student-links", { organizationId, studentIds: waiting.slice(i, i + LINK_CHUNK).map((s) => s.id) });
+          const { links } = await request<{ links: Links }>("org-student-links", { organizationId, studentIds: waiting.slice(i, i + LINK_CHUNK).map((s) => s.id) });
           for (const l of links) tokens.set(l.studentId, l.token);
         }
       } finally {
@@ -84,15 +85,15 @@ export default function OrgStudents({ organization, onChange, onImport }: { orga
     e.preventDefault();
     if (!editing) return;
     const { id, ...fields } = editing;
-    void act(async () => { await adminRequest("org-student-update", { organizationId, studentId: id, ...fields }); setEditing(null); await refresh(); });
+    void act(async () => { await request("org-student-update", { organizationId, studentId: id, ...fields }); setEditing(null); await refresh(); });
   };
   const detach = (s: Student) => {
     if (!window.confirm(`Retirer ${s.email} de « ${organization.name} » ? Son compte et ses progrès sont conservés.`)) return;
-    void act(async () => { await adminRequest("org-student-remove", { organizationId, studentId: s.id }); await refresh(); });
+    void act(async () => { await request("org-student-remove", { organizationId, studentId: s.id }); await refresh(); });
   };
   const destroy = (s: Student) => {
     if (!window.confirm(`Supprimer DÉFINITIVEMENT le compte de ${s.email} et tous ses progrès ? Cette action est irréversible.`)) return;
-    void act(async () => { await adminRequest("org-student-delete", { organizationId, studentId: s.id }); setEditing(null); await refresh(); });
+    void act(async () => { await request("org-student-delete", { organizationId, studentId: s.id }); setEditing(null); await refresh(); });
   };
 
   return <>
@@ -131,7 +132,7 @@ export default function OrgStudents({ organization, onChange, onImport }: { orga
                 <div className="adm-row-actions">
                   <button className="lexora-primary" disabled={busy}>Enregistrer</button>
                   <button type="button" className="adm-btn" onClick={() => setEditing(null)}>Annuler</button>
-                  <button type="button" className="adm-btn" disabled={busy} onClick={() => detach(s)}>Retirer de l'organisation</button>
+                  {(!school || !s.managed) && <button type="button" className="adm-btn" disabled={busy} onClick={() => detach(s)}>{school ? "Retirer de l'établissement" : "Retirer de l'organisation"}</button>}
                   {s.managed && <button type="button" className="adm-btn adm-btn--danger" disabled={busy} onClick={() => destroy(s)}>Supprimer le compte</button>}
                 </div>
               </form>

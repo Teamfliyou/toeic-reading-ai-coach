@@ -3,11 +3,14 @@
 //
 // Un devis garde une copie de l'entreprise émettrice et du client : modifier les paramètres ne
 // change jamais un devis déjà fait. Les totaux sont calculés à l'affichage (src/lib/quotes.ts).
+import { tokenHash } from "./activation.mjs";
 import { recordAudit } from "./audit.mjs";
 import { BankError, rpc } from "./bank/db.mjs";
+import { randomBytes } from "node:crypto";
 import { db, describeLimits, optionalInt, parseLimitCents, saveLimits } from "./limits.mjs";
+import { levelOf, levelText, readPricing, savePricing } from "./pricing.mjs";
 
-const ACTIONS = new Set(["limits", "limits-save", "org-limits", "org-limits-save", "org-student-limit", "quotes", "quote-save", "quote-status", "quote-delete", "quote-settings-save", "quote-request-save", "quote-request-status", "quote-request-delete"]);
+const ACTIONS = new Set(["limits", "limits-save", "org-limits", "org-limits-save", "org-student-limit", "quotes", "quote-save", "quote-status", "quote-delete", "quote-settings-save", "quote-request-save", "quote-request-status", "quote-request-delete", "quote-request-accept", "quote-request-refuse", "quote-request-link", "pricing-save"]);
 export const isBillingAction = (action) => ACTIONS.has(action);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -82,6 +85,7 @@ export function parseQuoteSettings(input) {
   };
 }
 
+export const KINDS = ["", "school", "administration", "company", "other"];
 /** Demande de devis : seul le nom du client est obligatoire (une demande notée au téléphone est souvent incomplète). */
 export function parseQuoteRequest(input) {
   const client = line(input?.client, 120);
@@ -90,6 +94,8 @@ export function parseQuoteRequest(input) {
     client, contact: line(input?.contact, 120), email: email(input?.email, "E-mail"), phone: line(input?.phone, 40),
     students: optionalInt(input?.students, "Nombre d'élèves", 1, 100_000), months: optionalInt(input?.months, "Nombre de mois", 1, 60),
     message: long(input?.message, 2000),
+    kind: KINDS.includes(input?.kind) ? input.kind : "",
+    priceCents: optionalInt(input?.priceCents, "Prix par élève", 0, 1_000_000),
   };
 }
 
@@ -124,9 +130,30 @@ async function requestsDb(name, args) {
   try {
     return await rpc(name, args);
   } catch (error) {
-    if (/^Migration manquante/.test(error.message)) throw new BankError("Migration manquante : exécutez supabase/quote_requests.sql dans Supabase (SQL Editor).", { status: 503, expose: true });
+    if (/^Migration manquante/.test(error.message)) throw new BankError("Migration manquante : exécutez supabase/quote_requests.sql puis supabase/school_access.sql dans Supabase (SQL Editor).", { status: 503, expose: true });
     throw error;
   }
+}
+
+const plusDays = (days) => new Date(Date.now() + days * 86_400_000).toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
+
+/** Devis correspondant exactement à ce que l'école a vu dans la simulation. */
+async function quoteFromRequest(requestId) {
+  const r = await requestsDb("quote_request_get", { p_id: requestId });
+  if (!r) throw new Error("Demande introuvable.");
+  if (!r.email || !r.students || !r.months || r.priceCents === null) throw new Error("Cette demande est incomplète : faites le devis à la main.");
+  const settings = await readSettings();
+  const level = await levelOf(await readPricing(), r.priceCents);
+  return {
+    prefix: settings.prefix,
+    data: parseQuote({
+      company: settings.companies[0] ?? { name: "Lernoviq" },
+      client: { name: r.client, contact: r.contact, email: r.email },
+      issuedOn: plusDays(0), validUntil: plusDays(settings.validityDays),
+      students: r.students, months: r.months, limitCents: level.limitCents, feeCents: level.feeCents, daily: level.daily,
+      description: levelText(level), discountPct: r.discountPct, vatPct: settings.vatPct, vatNote: settings.vatNote, terms: settings.terms,
+    }),
+  };
 }
 
 /** Une panne des demandes ne doit jamais empêcher d'ouvrir les devis. */
@@ -138,7 +165,7 @@ async function readRequests() {
   }
 }
 
-const readSettings = async () => parseQuoteSettings(await db("setting_read", { p_key: "quotes" }));
+export const readSettings = async () => parseQuoteSettings(await db("setting_read", { p_key: "quotes" }));
 
 export async function handleBillingAction(action, { req, res, user, json, readBody }) {
   if (user.role !== "admin") return json(res, 403, { error: "Réservé aux administrateurs" });
@@ -173,12 +200,38 @@ export async function handleBillingAction(action, { req, res, user, json, readBo
       await audit("org.student_limit", studentId, { limite: cents === null ? null : cents / 100 });
       return json(res, 200, { ok: true });
     }
-    if (action === "quotes") return json(res, 200, { quotes: await db("quote_list", {}), settings: await readSettings(), ...(await readRequests()) });
+    if (action === "quotes") return json(res, 200, { quotes: await db("quote_list", {}), settings: await readSettings(), pricing: await readPricing(), ...(await readRequests()) });
     if (action === "quote-settings-save") {
       const settings = parseQuoteSettings(body);
       await db("setting_write", { p_key: "quotes", p_value: settings, p_actor: user.username });
       await audit("quote.settings", settings.companies.map((c) => c.name).join(", ").slice(0, 200) || "aucune entreprise");
       return json(res, 200, { settings });
+    }
+    if (action === "pricing-save") {
+      const pricing = await savePricing(body, user.username);
+      await audit("quote.pricing", "site", { particulier: pricing.soloCents / 100, ecole_min: pricing.minCents / 100, ecole_max: pricing.maxCents / 100 });
+      return json(res, 200, { pricing });
+    }
+    if (action === "quote-request-accept") {
+      const requestId = uuid(body.requestId);
+      const { data, prefix } = await quoteFromRequest(requestId);
+      const token = randomBytes(32).toString("base64url");
+      const saved = await requestsDb("quote_request_accept", { p_id: requestId, p_data: data, p_prefix: prefix, p_hash: tokenHash(token), p_actor: user.username });
+      await audit("quote.request_accept", saved.number, { eleves: data.students, mois: data.months });
+      return json(res, 200, { ...saved, token });
+    }
+    if (action === "quote-request-refuse") {
+      const requestId = uuid(body.requestId);
+      await requestsDb("quote_request_refuse", { p_id: requestId, p_reply: long(body.reply, 1000) });
+      await audit("quote.request_refuse", requestId);
+      return json(res, 200, { ok: true });
+    }
+    if (action === "quote-request-link") {
+      const requestId = uuid(body.requestId);
+      const token = randomBytes(32).toString("base64url");
+      await requestsDb("quote_request_access", { p_id: requestId, p_hash: tokenHash(token) });
+      await audit("quote.request_link", requestId);
+      return json(res, 200, { token });
     }
     if (action === "quote-request-save") {
       const saved = await requestsDb("quote_request_add", { p_data: parseQuoteRequest(body), p_source: "admin", p_hash: null });
@@ -209,7 +262,15 @@ export async function handleBillingAction(action, { req, res, user, json, readBo
       // Le devis existe déjà : un échec du lien est signalé, sans faire recommencer (et doubler) le devis.
       let warning = "";
       if (requestId) await requestsDb("quote_request_link", { p_id: requestId, p_quote: saved.id }).catch(() => { warning = "Le devis est enregistré, mais la demande n'a pas pu être classée. Classez-la à la main."; });
-      return json(res, 200, { ...saved, warning });
+      // « Proposer à l'école » : le devis modifié apparaît aussitôt sur sa page de suivi.
+      let token;
+      if (requestId && !warning && body.propose === true) {
+        token = randomBytes(32).toString("base64url");
+        await requestsDb("quote_request_access", { p_id: requestId, p_hash: tokenHash(token) });
+        await db("quote_status", { p_id: saved.id, p_status: "sent" });
+        await audit("quote.status", saved.number, { statut: "sent" });
+      }
+      return json(res, 200, { ...saved, warning, token });
     }
     const id = uuid(body.quoteId);
     if (action === "quote-status") {

@@ -12,9 +12,9 @@ const MIN_PASSWORD = 8;
  * d'autre n'est accessible. La case « Rester connecté » garde la session sur
  * cet appareil ; décochée, elle disparaît à la fermeture de l'onglet.
  */
-export default function AuthGate() {
+export default function AuthGate({ signup = false }: { signup?: boolean }) {
   const { signIn, signUp, resetPassword, recovering, saveNewPassword, cancelRecovery, linkError } = useAuth();
-  const [mode, setMode] = useState<Mode>(recovering ? "newpassword" : linkError ? "reset" : "signin");
+  const [mode, setMode] = useState<Mode>(recovering ? "newpassword" : linkError ? "reset" : signup ? "signup" : "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remember, setRemember] = useState(true);
@@ -85,6 +85,8 @@ export default function AuthGate() {
             ? "Choisissez le mot de passe que vous utiliserez désormais pour vous connecter."
             : mode === "signup"
             ? "Créez votre compte pour retrouver vos progrès, vos erreurs et votre coach personnel."
+            : window.location.hash.startsWith("#/ecole")
+            ? "Connectez-vous pour ouvrir l'espace de votre établissement."
             : "Connectez-vous pour retrouver vos progrès, vos erreurs et votre coach personnel sur tous vos appareils."}
         </p>
 
