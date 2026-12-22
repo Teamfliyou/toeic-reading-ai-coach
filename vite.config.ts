@@ -50,6 +50,10 @@ export default defineConfig({
           const { handleReport } = await import("./server/report.mjs");
           await handleReport(req, res);
         });
+        server.middlewares.use("/api/activate", async (req, res) => {
+          const { handleActivate } = await import("./server/activation.mjs");
+          await handleActivate(req, res);
+        });
         server.middlewares.use("/api/health", async (_req, res) => {
           const { handleHealth } = await import("./server/explain.mjs");
           handleHealth(_req, res);

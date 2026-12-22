@@ -21,6 +21,8 @@ import Listening from "@/pages/Listening";
 import Vocab from "@/pages/Vocab";
 import Goals from "@/pages/Goals";
 import Adaptive from "@/pages/Adaptive";
+import { ACTIVATION_ROUTE, currentActivationToken } from "@/lib/activation";
+const Activate = lazy(() => import("@/pages/Activate"));
 import { initSync } from "@/lib/sync";
 import OfflineBanner from "@/components/OfflineBanner";
 import MobileTabBar from "@/components/MobileTabBar";
@@ -47,6 +49,7 @@ const TITLES: [RegExp, string][] = [
   [/^#\/listening/, "Listening · Partie 2"],
   [/^#\/coach/, "Mon coach"],
   [/^#\/admin/, "Administration"],
+  [/^#\/activer/, "Activer mon compte"],
 ];
 
 /** Titre de page et focus du contenu à chaque changement de page (lecteurs d'écran, clavier). */
@@ -99,10 +102,12 @@ function Shell({ hash }: { hash: string }) {
   const firstRender = useRef(true);
   useRouteAnnouncements(hash, firstRender);
   const isAdminRoute = hash === "#/admin";
+  const isActivation = hash.startsWith(ACTIVATION_ROUTE);
   const locked = enabled && (recovering || (!session && !isAdminRoute));
   useEffect(() => {
-    if (!locked) startTracking();
-  }, [locked]);
+    if (!locked && !isActivation) startTracking();
+  }, [locked, isActivation]);
+  if (isActivation) return <Suspense fallback={<div className="lexora-page"><main className="lexora-shell lexora-content" role="status">Chargement…</main></div>}><Activate key={currentActivationToken()} /></Suspense>;
   if (locked) return <AuthGate />;
 
   const match = hash.match(/^#\/practice\/(part[567])(\?.*)?$/);

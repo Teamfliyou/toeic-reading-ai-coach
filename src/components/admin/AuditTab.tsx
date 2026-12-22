@@ -34,6 +34,12 @@ const LABELS: Record<string, string> = {
   "org.delete": "Suppression d'une organisation",
   "org.import": "Import d'élèves",
   "org.student_password": "Nouveau mot de passe d'un élève",
+  "org.student_links": "Liens d'activation créés",
+  "org.student_update": "Modification d'un élève",
+  "org.student_delete": "Suppression d'un compte élève",
+  "org.update": "Modification d'une organisation",
+  "org.payment_save": "Enregistrement d'un paiement",
+  "org.payment_delete": "Suppression d'un paiement",
   "org.student_remove": "Retrait d'un élève",
 };
 
