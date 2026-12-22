@@ -48,6 +48,9 @@ export const AUDIT_ACTIONS = [
   "quote.save",
   "quote.status",
   "quote.delete",
+  "quote.request_save",
+  "quote.request_status",
+  "quote.request_delete",
 ];
 
 function config() {

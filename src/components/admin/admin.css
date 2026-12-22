@@ -185,6 +185,12 @@
   .quote tr{break-inside:avoid}
 }
 
+/* Prix toujours visible pendant la saisie d'un devis */
+.adm-total{position:sticky;bottom:12px;z-index:4;box-shadow:0 8px 28px rgb(0 0 0/.12)}
+.adm-push{margin-left:auto}
+.adm-row-main a,.adm-callout a{color:inherit;text-decoration:underline}
+@media(max-width:760px){.adm-total{padding:14px 16px;gap:10px}.adm-push{margin-left:0}}
+
 /* Offres présélectionnées */
 .adm-offers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:16px}
 .adm-offer{display:grid;gap:14px;align-content:start;grid-template-rows:auto auto 1fr auto auto}

@@ -139,7 +139,7 @@ export default function Dashboard() {
 
       <section className="lexora-card lexora-review"><h2>Réviser mes erreurs</h2><p className="lexora-muted">{cards.length ? `${cards.length} question(s) en cours de révision.` : "Vos erreurs seront enregistrées au fil de vos séances, pour faciliter vos révisions."}</p><div className="lexora-reviewlinks">{([5, 6, 7] as const).map(part => { const count = cards.filter(c => c.part === part).length; return count ? <a key={part} href={`#/review/part${part}`} className="lexora-secondary">Partie {part} · {count} →</a> : null; })}</div></section>
       {aiReady === false && <div className="lexora-notice" role="status">Le coach IA n'est pas encore activé par l'administrateur du site. Les exercices restent accessibles.</div>}
-      <footer className="lexora-subtle" style={{ marginTop: 42, display: "flex", gap: 16, flexWrap: "wrap" }}><span>Lernoviq · Préparation indépendante à l'anglais professionnel.</span><span>© 2026 Zayd Fliyou — Lernoviq est la propriété de Zayd Fliyou.</span><a className="lexora-admin-link" href="#/admin">Administration</a></footer>
+      <footer className="lexora-subtle" style={{ marginTop: 42, display: "flex", gap: 16, flexWrap: "wrap" }}><span>Lernoviq · Préparation indépendante à l'anglais professionnel.</span><span>© 2026 Zayd Fliyou — Lernoviq est la propriété de Zayd Fliyou.</span><a className="lexora-admin-link" href="#/devis">Demander un devis</a><a className="lexora-admin-link" href="#/admin">Administration</a></footer>
     </main>
   </div>;
 }

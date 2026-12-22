@@ -1,6 +1,6 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Limites IA par élève et devis : types, totaux et estimation de ce que permet un budget.
-import { frDate, parseEuros } from "./organizations.ts";
+import { frDate, parseEuros, today } from "./organizations.ts";
 
 export interface LimitsInfo {
   defaultCents: number; siteCents: number | null; siteEffectiveCents: number; siteSpentCents: number;
@@ -25,7 +25,23 @@ export interface QuoteData {
 export type QuoteStatus = "draft" | "sent" | "accepted" | "refused";
 export interface Quote { id: string; number: string; organizationId: string | null; status: QuoteStatus; data: QuoteData; createdAt: string }
 export const QUOTE_STATUS: Record<QuoteStatus, string> = { draft: "Brouillon", sent: "Envoyé", accepted: "Accepté", refused: "Refusé" };
+/** Devis envoyé dont la date de validité est passée : à relancer. */
+export const isExpired = (q: Pick<Quote, "status" | "data">, now = today()) => q.status === "sent" && q.data.validUntil < now;
+
+export type RequestStatus = "new" | "in_progress" | "closed";
+/** Demande de devis reçue du site ou notée par l'administration. */
+export interface QuoteRequest {
+  id: string; client: string; contact: string; email: string; phone: string; students: number | null; months: number | null; message: string;
+  status: RequestStatus; source: "site" | "admin"; quoteId: string | null; createdAt: string;
+}
+export const REQUEST_STATUS: Record<RequestStatus, string> = { new: "Nouvelle", in_progress: "En cours", closed: "Sans suite" };
+
 export const emptyCompany = (): Company => ({ name: "", legal: "", address: "", siret: "", vatNumber: "", email: "", phone: "", website: "", bank: "" });
+/** Émetteur proposé tant qu'aucune entreprise n'est enregistrée : un devis ne doit jamais bloquer là-dessus. */
+export const defaultCompany = (): Company => ({ ...emptyCompany(), name: "Lernoviq" });
+export const isBlankCompany = (c: Company) => Object.values(c).every((v) => !v.trim());
+/** Informations qui manquent à l'émetteur avant d'envoyer un devis. */
+export const missingCompanyInfo = (c: Company) => [!c.address && "adresse", !c.siret && "SIRET", !c.email && "e-mail"].filter((x): x is string => Boolean(x));
 
 export const DAYS = 30;
 

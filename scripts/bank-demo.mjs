@@ -46,7 +46,7 @@ for (const f of ["schema.sql", "questions_slug.sql", "questions_category.sql", "
 await db.exec(`create schema auth; create function auth.uid() returns uuid language sql stable as 'select null::uuid'; create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz);
   create table public.user_attempts (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade, correct boolean, created_at timestamptz default now());
   insert into auth.users (email) values ('deja.inscrit@exemple.fr');`);
-for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql"]) await db.exec(read(`supabase/${f}`));
+for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "quote_requests.sql"]) await db.exec(read(`supabase/${f}`));
 
 if (process.env.DEMO_BULK) {
   const W = "manager report budget client invoice meeting schedule contract supplier shipment warehouse delivery customer account proposal agreement department director employee training seminar project deadline revenue forecast inventory purchase refund software network printer office conference reception visitor policy payroll".split(" ");
@@ -188,10 +188,13 @@ const { handleOrgAction, isOrgAction } = await import("../server/organizations.m
 
 const { handleBillingAction, isBillingAction } = await import("../server/quotes.mjs");
 
+const { handleQuoteRequest } = await import("../server/quote-requests.mjs");
+
 const { handleActivate } = await import("../server/activation.mjs");
 
 const app = express();
 app.post("/api/activate", express.json({ limit: "4kb" }), handleActivate);
+app.post("/api/quote-request", express.json({ limit: "16kb" }), handleQuoteRequest);
 const user = { id: "demo", username: "demo", role: process.env.DEMO_ROLE === "editor" ? "editor" : "admin" };
 const send = (res, status, data) => { res.status(status).set("Cache-Control", "no-store").json(data); };
 app.all("/api/admin", express.json({ limit: "4mb" }), async (req, res) => {

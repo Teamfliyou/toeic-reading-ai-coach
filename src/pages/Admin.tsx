@@ -23,7 +23,7 @@ interface TabInfo { id: Tab; label: string; title: string; intro: string; icon: 
 const GROUPS: { label: string; tabs: TabInfo[] }[] = [
   { label: "Élèves", tabs: [
     { id: "organizations", label: "Organisations", title: "Organisations", intro: "Écoles et entreprises, avec les comptes de leurs élèves.", icon: "M4 21V5l8-3 8 3v16M2 21h20M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4", admin: true },
-    { id: "quotes", label: "Devis", title: "Devis", intro: "Préparez le devis d'une école selon ses élèves et leur limite IA.", icon: "M6 2h9l5 5v15H6zM14 2v6h6M9.5 13h7M9.5 17h7", admin: true },
+    { id: "quotes", label: "Devis", title: "Devis", intro: "Recevez les demandes, préparez les devis et suivez les réponses.", icon: "M6 2h9l5 5v15H6zM14 2v6h6M9.5 13h7M9.5 17h7", admin: true },
     { id: "reports", label: "Signalements", title: "Signalements", intro: "Erreurs signalées par les élèves dans les questions.", icon: "M5 21V4M5 4h13l-3 4.5L18 13H5" },
   ] },
   { label: "Questions", tabs: [

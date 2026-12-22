@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 export const FILES = [
   "ai_explanations.sql", "ai_hardening.sql", "user_data.sql", "user_vocab.sql", "user_goals.sql",
   "question_reports.sql", "admin_audit.sql", "listening_bank.sql", "listening_seed.sql",
-  "app_settings.sql", "organizations.sql", "limits_quotes.sql",
+  "app_settings.sql", "organizations.sql", "limits_quotes.sql", "quote_requests.sql",
 ];
 const read = (name) => readFileSync(new URL(`../supabase/${name}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 

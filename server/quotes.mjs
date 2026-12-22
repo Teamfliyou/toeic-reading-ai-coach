@@ -4,9 +4,10 @@
 // Un devis garde une copie de l'entreprise émettrice et du client : modifier les paramètres ne
 // change jamais un devis déjà fait. Les totaux sont calculés à l'affichage (src/lib/quotes.ts).
 import { recordAudit } from "./audit.mjs";
+import { BankError, rpc } from "./bank/db.mjs";
 import { db, describeLimits, optionalInt, parseLimitCents, saveLimits } from "./limits.mjs";
 
-const ACTIONS = new Set(["limits", "limits-save", "org-limits", "org-limits-save", "org-student-limit", "quotes", "quote-save", "quote-status", "quote-delete", "quote-settings-save"]);
+const ACTIONS = new Set(["limits", "limits-save", "org-limits", "org-limits-save", "org-student-limit", "quotes", "quote-save", "quote-status", "quote-delete", "quote-settings-save", "quote-request-save", "quote-request-status", "quote-request-delete"]);
 export const isBillingAction = (action) => ACTIONS.has(action);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -81,6 +82,17 @@ export function parseQuoteSettings(input) {
   };
 }
 
+/** Demande de devis : seul le nom du client est obligatoire (une demande notée au téléphone est souvent incomplète). */
+export function parseQuoteRequest(input) {
+  const client = line(input?.client, 120);
+  if (client.length < 2) throw new Error("Indiquez le nom de l'école ou de l'entreprise.");
+  return {
+    client, contact: line(input?.contact, 120), email: email(input?.email, "E-mail"), phone: line(input?.phone, 40),
+    students: optionalInt(input?.students, "Nombre d'élèves", 1, 100_000), months: optionalInt(input?.months, "Nombre de mois", 1, 60),
+    message: long(input?.message, 2000),
+  };
+}
+
 export function parseQuote(input) {
   const client = { name: line(input?.client?.name, 120), contact: line(input?.client?.contact, 120), email: email(input?.client?.email, "Client"), address: long(input?.client?.address, 400) };
   if (client.name.length < 2) throw new Error("Indiquez le nom de l'école ou de l'entreprise cliente.");
@@ -105,6 +117,25 @@ export function parseQuote(input) {
   };
   if (quote.validUntil < quote.issuedOn) throw new Error("La fin de validité doit être après la date du devis.");
   return quote;
+}
+
+/** Demandes : même message clair que les devis si leur migration n'a pas encore été exécutée. */
+async function requestsDb(name, args) {
+  try {
+    return await rpc(name, args);
+  } catch (error) {
+    if (/^Migration manquante/.test(error.message)) throw new BankError("Migration manquante : exécutez supabase/quote_requests.sql dans Supabase (SQL Editor).", { status: 503, expose: true });
+    throw error;
+  }
+}
+
+/** Une panne des demandes ne doit jamais empêcher d'ouvrir les devis. */
+async function readRequests() {
+  try {
+    return { requests: await requestsDb("quote_request_list", {}), requestsError: "" };
+  } catch (error) {
+    return { requests: [], requestsError: error.message };
+  }
 }
 
 const readSettings = async () => parseQuoteSettings(await db("setting_read", { p_key: "quotes" }));
@@ -142,21 +173,43 @@ export async function handleBillingAction(action, { req, res, user, json, readBo
       await audit("org.student_limit", studentId, { limite: cents === null ? null : cents / 100 });
       return json(res, 200, { ok: true });
     }
-    if (action === "quotes") return json(res, 200, { quotes: await db("quote_list", {}), settings: await readSettings() });
+    if (action === "quotes") return json(res, 200, { quotes: await db("quote_list", {}), settings: await readSettings(), ...(await readRequests()) });
     if (action === "quote-settings-save") {
       const settings = parseQuoteSettings(body);
       await db("setting_write", { p_key: "quotes", p_value: settings, p_actor: user.username });
       await audit("quote.settings", settings.companies.map((c) => c.name).join(", ").slice(0, 200) || "aucune entreprise");
       return json(res, 200, { settings });
     }
+    if (action === "quote-request-save") {
+      const saved = await requestsDb("quote_request_add", { p_data: parseQuoteRequest(body), p_source: "admin", p_hash: null });
+      await audit("quote.request_save", saved.id);
+      return json(res, 200, saved);
+    }
+    if (action === "quote-request-status") {
+      const requestId = uuid(body.requestId);
+      if (!["new", "in_progress", "closed"].includes(body.status)) throw new Error("Statut invalide.");
+      await requestsDb("quote_request_status", { p_id: requestId, p_status: body.status });
+      await audit("quote.request_status", requestId, { statut: body.status });
+      return json(res, 200, { ok: true });
+    }
+    if (action === "quote-request-delete") {
+      const requestId = uuid(body.requestId);
+      await requestsDb("quote_request_delete", { p_id: requestId });
+      await audit("quote.request_delete", requestId);
+      return json(res, 200, { ok: true });
+    }
     if (action === "quote-save") {
+      const requestId = body.requestId ? uuid(body.requestId) : null;
       const data = parseQuote(body.quote);
       const saved = await db("quote_save", {
         p_id: body.quoteId ? uuid(body.quoteId) : null, p_org: body.organizationId ? uuid(body.organizationId) : null,
         p_data: data, p_prefix: (await readSettings()).prefix, p_actor: user.username,
       });
       await audit("quote.save", saved.number, { eleves: data.students, mois: data.months, nouveau: !body.quoteId });
-      return json(res, 200, saved);
+      // Le devis existe déjà : un échec du lien est signalé, sans faire recommencer (et doubler) le devis.
+      let warning = "";
+      if (requestId) await requestsDb("quote_request_link", { p_id: requestId, p_quote: saved.id }).catch(() => { warning = "Le devis est enregistré, mais la demande n'a pas pu être classée. Classez-la à la main."; });
+      return json(res, 200, { ...saved, warning });
     }
     const id = uuid(body.quoteId);
     if (action === "quote-status") {
