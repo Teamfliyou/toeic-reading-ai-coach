@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from "react";
 import { adminRequest } from "@/lib/bank/api";
 import { euros, today, type Organization } from "@/lib/organizations";
-import { addDays, centsText, contractMonths, defaultCompany, offerText, parseCents, quoteTotals, SERVICE_FEE, serviceFee, type LimitsInfo, type Offer, type QuoteData, type QuoteRequest, type QuoteSettings } from "@/lib/quotes";
+import { addDays, centsText, contractMonths, defaultCompany, offerText, parseCents, quoteTotals, SCHEDULE_LABELS, SERVICE_FEE, serviceFee, type LimitsInfo, type Offer, type QuoteData, type QuoteRequest, type QuoteSettings } from "@/lib/quotes";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 interface Props {
@@ -10,6 +10,8 @@ interface Props {
   settings: QuoteSettings; organizations: Organization[]; limits: LimitsInfo;
   /** Demande à l'origine du devis : ses informations sont reprises. */
   request?: QuoteRequest | null;
+  /** Délai de paiement des tarifs du site. */
+  dueDays?: number;
   /** Frais de service mensuels de l'établissement, ajoutés aux devis issus d'une demande. */
   orgCents?: number;
   onCancel: () => void;
@@ -18,7 +20,7 @@ interface Props {
 }
 
 /** Création ou modification d'un devis ; choisir une école reprend ses élèves, son contrat et sa limite IA. */
-export default function QuoteEditor({ initial, offer, quoteId, organizationId, settings, organizations, limits, request = null, orgCents = 0, onCancel, onSaved }: Props) {
+export default function QuoteEditor({ initial, offer, quoteId, organizationId, settings, organizations, limits, request = null, orgCents = 0, dueDays = 30, onCancel, onSaved }: Props) {
   // Une copie repart à la date du jour ; l'entreprise du devis d'origine reste proposée si elle a changé depuis.
   // Sans entreprise enregistrée, le devis part au nom de Lernoviq : rien ne bloque l'enregistrement.
   const saved = settings.companies.length ? settings.companies : [defaultCompany()];
@@ -34,6 +36,7 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
     limit: centsText(firstLimit), fee: centsText(initial?.feeCents ?? offer?.feeCents ?? settings.feeCents),
     discountPct: String(initial?.discountPct ?? request?.discountPct ?? 0), vatPct: String(initial?.vatPct ?? settings.vatPct),
     vatNote: initial?.vatNote ?? settings.vatNote, terms: initial?.terms ?? settings.terms,
+    schedule: initial?.schedule ?? request?.schedule ?? "once", dueDays: String(initial?.dueDays ?? dueDays),
   });
   const [daily, setDaily] = useState(String(initial?.daily ?? offer?.daily ?? limits.daily));
   // Une offre choisie est gardée quand on choisit l'école ; sinon, la limite de l'école est reprise.
@@ -92,7 +95,7 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
       const { id, warning, token } = await adminRequest<{ id: string; warning: string; token?: string }>("quote-save", {
         propose,
         quoteId, requestId: request?.id ?? null, organizationId: orgId || null,
-        quote: { ...numbers, company: companies[company], client, daily, issuedOn: form.issuedOn, validUntil: form.validUntil, description, vatNote: form.vatNote, terms: form.terms },
+        quote: { ...numbers, company: companies[company], client, daily, issuedOn: form.issuedOn, validUntil: form.validUntil, description, vatNote: form.vatNote, terms: form.terms, schedule: form.schedule, dueDays: form.dueDays },
       });
       await onSaved(id, warning, token);
     } catch (err) { setError(message(err)); setBusy(false); }
@@ -146,6 +149,8 @@ export default function QuoteEditor({ initial, offer, quoteId, organizationId, s
           <label>Votre entreprise<select className="lexora-admin-input" value={company} onChange={(e) => setCompany(Number(e.target.value))}>{companies.map((c, i) => <option key={i} value={i}>{c.name}</option>)}</select></label>
           <label>Date du devis<input type="date" {...set("issuedOn")} required /></label>
           <label>Valable jusqu'au<input type="date" {...set("validUntil")} required min={form.issuedOn} /></label>
+          <label>Paiement<select {...set("schedule")}>{Object.entries(SCHEDULE_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}</select></label>
+          <label>Délai de paiement (jours)<input type="number" {...set("dueDays")} required min={0} max={120} /></label>
           <label>Remise (%)<input type="number" {...set("discountPct")} min={0} max={100} step="0.1" /></label>
           <label>TVA (%)<input type="number" {...set("vatPct")} min={0} max={100} step="0.1" /></label>
           {numbers.vatPct === 0 && <label>Mention sans TVA<input {...set("vatNote")} maxLength={200} /></label>}

@@ -31,6 +31,11 @@ alter table public.quote_requests add column if not exists reply text not null d
 alter table public.quote_requests add column if not exists track_hash text unique;
 alter table public.quote_requests add column if not exists access_hash text unique;
 alter table public.quote_requests add column if not exists claimed_at timestamptz;
+-- Rythme de paiement choisi, et demandes faites depuis l'espace d'une école déjà cliente.
+alter table public.quote_requests add column if not exists schedule text not null default 'once' check (schedule in ('once', 'quarter', 'month'));
+alter table public.quote_requests add column if not exists organization_id uuid references public.organizations(id) on delete cascade;
+alter table public.quote_requests add column if not exists purpose text not null default 'new' check (purpose in ('new', 'renew', 'seats'));
+create index if not exists idx_quote_requests_org on public.quote_requests (organization_id);
 alter table public.quote_requests drop constraint if exists quote_requests_status_check;
 alter table public.quote_requests add constraint quote_requests_status_check check (status in ('new', 'in_progress', 'refused', 'closed'));
 alter table public.quote_requests enable row level security;
@@ -49,10 +54,10 @@ begin
       return jsonb_build_object('ok', false, 'reason', 'rate');
     end if;
   end if;
-  insert into public.quote_requests (client, contact, email, phone, students, months, message, source, requester_hash, kind, price_cents, discount_pct, track_hash)
+  insert into public.quote_requests (client, contact, email, phone, students, months, message, source, requester_hash, kind, price_cents, discount_pct, track_hash, schedule)
   values (p_data->>'client', p_data->>'contact', p_data->>'email', p_data->>'phone',
     (p_data->>'students')::int, (p_data->>'months')::int, p_data->>'message', p_source, p_hash,
-    coalesce(p_data->>'kind', ''), (p_data->>'priceCents')::int, coalesce((p_data->>'discountPct')::numeric, 0), p_data->>'trackHash')
+    coalesce(p_data->>'kind', ''), (p_data->>'priceCents')::int, coalesce((p_data->>'discountPct')::numeric, 0), p_data->>'trackHash', coalesce(p_data->>'schedule', 'once'))
   returning id into v_id;
   return jsonb_build_object('ok', true, 'id', v_id);
 end;
@@ -63,7 +68,8 @@ language sql stable set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', r.id, 'client', r.client, 'contact', r.contact, 'email', r.email,
     'phone', r.phone, 'students', r.students, 'months', r.months, 'message', r.message, 'status', r.status,
     'source', r.source, 'quoteId', r.quote_id, 'createdAt', r.created_at, 'kind', r.kind, 'priceCents', r.price_cents,
-    'discountPct', r.discount_pct, 'reply', r.reply, 'claimedAt', r.claimed_at, 'quoteStatus', q.status) order by r.created_at desc), '[]'::jsonb)
+    'discountPct', r.discount_pct, 'reply', r.reply, 'claimedAt', r.claimed_at, 'quoteStatus', q.status,
+    'schedule', r.schedule, 'organizationId', r.organization_id, 'purpose', r.purpose) order by r.created_at desc), '[]'::jsonb)
   from public.quote_requests r left join public.quotes q on q.id = r.quote_id;
 $$;
 

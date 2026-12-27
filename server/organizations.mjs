@@ -9,6 +9,9 @@ import { randomBytes } from "node:crypto";
 import { tokenHash } from "./activation.mjs";
 import { rpc, BankError } from "./bank/db.mjs";
 import { recordAudit } from "./audit.mjs";
+import { describeLimits, getLimits } from "./limits.mjs";
+import { readSettings } from "./quotes.mjs";
+import { eurPerUsd } from "./quota.mjs";
 
 export const MAX_IMPORT_ROWS = 25;
 const CONCURRENCY = 5;
@@ -17,7 +20,7 @@ export const MAX_LINKS = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]{2,}$/;
 
-const ACTIONS = new Set(["org-list", "org-create", "org-delete", "org-students", "org-import", "org-student-links", "org-student-update", "org-student-remove", "org-student-delete", "org-update", "org-payments", "org-payment-save", "org-payment-delete", "org-access", "org-managers", "org-manager-remove"]);
+const ACTIONS = new Set(["org-list", "org-create", "org-delete", "org-students", "org-import", "org-student-links", "org-student-update", "org-student-remove", "org-student-delete", "org-update", "org-payments", "org-payment-save", "org-payment-delete", "org-access", "org-managers", "org-manager-remove", "org-manager-add", "org-manager-link", "org-students-bulk", "org-bill", "org-payment-mark", "overview"]);
 export const isOrgAction = (action) => ACTIONS.has(action);
 
 export const fail = (message, status = 400) => new BankError(message, { status, expose: true });
@@ -158,7 +161,7 @@ export async function importStudents(organizationId, rows, { school = false } = 
   return { name: found.name, results };
 }
 
-const date = (value, label, required = false) => {
+export const date = (value, label, required = false) => {
   if (value === null || value === undefined || value === "") {
     if (required) throw fail(`${label} : date obligatoire.`);
     return null;
@@ -213,6 +216,86 @@ export async function managedStudent(organizationId, userId) {
   return student;
 }
 
+export const MAX_BULK = 50;
+const BULK = ["suspend", "resume", "group", "delete", "remove"];
+/** Action sur plusieurs élèves. Renvoie le nombre d'élèves traités et ceux qui n'ont pas pu l'être. */
+export async function bulkStudents(organizationId, body, { school = false } = {}) {
+  if (!BULK.includes(body.operation)) throw fail("Action inconnue.");
+  if (!Array.isArray(body.studentIds) || !body.studentIds.length || body.studentIds.length > MAX_BULK) throw fail(`Choisissez entre 1 et ${MAX_BULK} élèves à la fois.`);
+  const ids = [...new Set(body.studentIds.map(uuid))];
+  if (body.operation === "group") return { done: await db("org_students_group", { p_org: organizationId, p_users: ids, p_group: text(body.group, 80) }), failed: [] };
+  if (body.operation !== "delete" && body.operation !== "remove") {
+    const done = await db("org_students_suspend", { p_org: organizationId, p_users: ids, p_on: body.operation === "suspend" });
+    if (!done) throw fail("Ces élèves gèrent eux-mêmes leur compte : vous pouvez seulement les retirer.", 403);
+    return { done, failed: [] };
+  }
+  const members = new Map((await db("org_students", { p_org: organizationId })).map((s) => [s.id, s]));
+  const failed = [];
+  let done = 0, next = 0;
+  await Promise.all(Array.from({ length: Math.min(CONCURRENCY, ids.length) }, async () => {
+    while (next < ids.length) {
+      const id = ids[next];
+      next += 1;
+      const student = members.get(id);
+      try {
+        if (!student) throw fail("Élève introuvable.");
+        // Un compte personnel, ou suivi par une autre école, n'est jamais supprimé : il est seulement retiré.
+        const own = body.operation === "delete" && student.managed && !(school && await db("student_shared", { p_org: organizationId, p_user: id }));
+        if (own) await authAdmin("DELETE", `/${id}`);
+        else await db("org_remove_student", { p_org: organizationId, p_user: id });
+        done += 1;
+      } catch (error) {
+        failed.push({ email: student?.email ?? "", message: error?.expose ? error.message : "Erreur du serveur." });
+      }
+    }
+  }));
+  return { done, failed };
+}
+
+const managerLink = async (organizationId, userId) => {
+  const token = randomBytes(32).toString("base64url");
+  await db("org_manager_link", { p_org: organizationId, p_user: userId, p_hash: tokenHash(token), p_days: LINK_DAYS });
+  return token;
+};
+/** Ajoute un responsable. Un compte neuf reçoit un lien pour choisir son mot de passe ; un compte existant est seulement rattaché. */
+export async function addManager(organizationId, body) {
+  const email = text(body.email, 255).toLowerCase(), name = text(body.name, 120);
+  if (!EMAIL.test(email)) throw fail("Adresse e-mail invalide.");
+  const { accounts: [existing] } = await db("org_find_accounts", { p_org: organizationId, p_emails: [email] });
+  const add = (id) => db("org_manager_add", { p_org: organizationId, p_user: id, p_email: email, p_name: name });
+  if (existing) {
+    await add(existing.id);
+    return { managerId: existing.id };
+  }
+  const created = await authAdmin("POST", "", { email, email_confirm: true, app_metadata: { lernoviq_invited: true } });
+  const id = created?.id ?? created?.user?.id;
+  if (!id) throw fail("Réponse inattendue du service de comptes.", 502);
+  try {
+    await add(id);
+    return { managerId: id, token: await managerLink(organizationId, id) };
+  } catch (error) {
+    await authAdmin("DELETE", `/${id}`).catch(() => {});
+    throw error;
+  }
+}
+export const renewManagerLink = async (organizationId, managerId) => ({ token: await managerLink(organizationId, uuid(managerId)) });
+
+export const usageOf = async (organizationId) => db("org_usage", { p_org: organizationId, p_default_cents: (await getLimits()).defaultCents, p_rate: eurPerUsd() });
+
+/** Vue d'ensemble de l'administration : organisations, consommation, contrats, paiements et demandes en attente. */
+async function overview() {
+  const [organizations, usage, payments, requests, limits, settings] = [await db("org_list", {}), await usageOf(null), await db("payments_all", {}), await db("quote_request_list", {}), await describeLimits(), await readSettings()];
+  const byId = new Map(usage.map(({ id, students: _s, ...u }) => [id, u]));
+  return {
+    organizations: organizations.map((o) => ({ ...o, usage: byId.get(o.id) })), payments,
+    requests: requests.filter((r) => !r.claimedAt && !r.quoteId && ["new", "in_progress"].includes(r.status)).length,
+    waiting: requests.filter((r) => !r.claimedAt && r.quoteStatus === "sent" && ["new", "in_progress"].includes(r.status)).length,
+    siteSpentCents: limits.siteSpentCents, siteEffectiveCents: limits.siteEffectiveCents,
+    // Sans coordonnées bancaires, les écoles ne savent pas où virer.
+    bankMissing: !settings.companies[0]?.bank,
+  };
+}
+
 export async function handleOrgAction(action, { req, res, user, json, readBody }) {
   if (user.role !== "admin") return json(res, 403, { error: "Réservé aux administrateurs" });
   try {
@@ -224,7 +307,34 @@ export async function handleOrgAction(action, { req, res, user, json, readBody }
       await audit("org.create", organization.name);
       return json(res, 201, { organization });
     }
+    if (action === "overview") return json(res, 200, await overview());
     const id = uuid(body.organizationId);
+    if (action === "org-manager-add") {
+      const added = await addManager(id, body);
+      await audit("org.manager_add", added.managerId, { organisation: id, invite: Boolean(added.token) });
+      return json(res, 200, added);
+    }
+    if (action === "org-manager-link") {
+      const link = await renewManagerLink(id, body.managerId);
+      await audit("org.manager_link", body.managerId, { organisation: id });
+      return json(res, 200, link);
+    }
+    if (action === "org-students-bulk") {
+      const result = await bulkStudents(id, body);
+      await audit("org.students_bulk", id, { action: body.operation, eleves: result.done, erreurs: result.failed.length });
+      return json(res, 200, result);
+    }
+    if (action === "org-bill") {
+      const { created } = await db("org_bill", { p_org: id });
+      await audit("org.bill", id, { paiements: created });
+      return json(res, 200, { created });
+    }
+    if (action === "org-payment-mark") {
+      const paidOn = date(body.paidOn, "Date de paiement");
+      const paid = await db("org_payment_mark", { p_org: id, p_id: uuid(body.paymentId), p_on: paidOn });
+      await audit("org.payment_mark", paid.label, { organisation: id, montant: paid.amountCents / 100, recu_le: paidOn });
+      return json(res, 200, { ok: true });
+    }
     if (action === "org-delete") {
       const removed = await db("org_delete", { p_id: id });
       await audit("org.delete", removed.name);

@@ -1,10 +1,12 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import "./lexora.css";
 import "@/components/admin/bank.css";
 import "@/components/admin/admin.css";
 import StudioTab from "@/components/admin/StudioTab";
 import TeamTab from "@/components/admin/TeamTab";
+import OverviewTab from "@/components/admin/OverviewTab";
+import PaymentsTab, { type PaymentFilter } from "@/components/admin/PaymentsTab";
 import OrganizationsTab from "@/components/admin/OrganizationsTab";
 import ReportsTab from "@/components/admin/ReportsTab";
 import AuditTab from "@/components/admin/AuditTab";
@@ -15,21 +17,24 @@ import QuotesTab, { type QuoteStart } from "@/components/admin/QuotesTab";
 import AiTab from "@/components/admin/AiTab";
 import { adminRequest } from "@/lib/bank/api";
 import type { Filters } from "@/lib/bank/types";
+import type { AdminOverview, OrgSection } from "@/lib/overview";
 
-type Tab = "generate" | "bulk" | "library" | "reports" | "organizations" | "quotes" | "limits" | "ai" | "users" | "audit";
+type Tab = "overview" | "payments" | "generate" | "bulk" | "library" | "reports" | "organizations" | "quotes" | "limits" | "ai" | "users" | "audit";
 type User = { username: string; role: string };
 interface TabInfo { id: Tab; label: string; title: string; intro: string; icon: string; admin?: boolean }
 
 const GROUPS: { label: string; tabs: TabInfo[] }[] = [
-  { label: "Élèves", tabs: [
-    { id: "organizations", label: "Organisations", title: "Organisations", intro: "Écoles et entreprises, avec les comptes de leurs élèves.", icon: "M4 21V5l8-3 8 3v16M2 21h20M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4", admin: true },
+  { label: "Clients", tabs: [
+    { id: "overview", label: "Vue d'ensemble", title: "Vue d'ensemble", intro: "Ce qui vous attend, l'argent reçu et la consommation de chaque organisation.", icon: "M3 11l9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6", admin: true },
+    { id: "organizations", label: "Organisations", title: "Organisations", intro: "Chaque école ou entreprise : ses élèves, ses paiements, ses limites et ses accès.", icon: "M4 21V5l8-3 8 3v16M2 21h20M9 9h.01M15 9h.01M9 13h.01M15 13h.01M10 21v-4h4v4", admin: true },
     { id: "quotes", label: "Devis", title: "Devis", intro: "Recevez les demandes, préparez les devis et suivez les réponses.", icon: "M6 2h9l5 5v15H6zM14 2v6h6M9.5 13h7M9.5 17h7", admin: true },
-    { id: "reports", label: "Signalements", title: "Signalements", intro: "Erreurs signalées par les élèves dans les questions.", icon: "M5 21V4M5 4h13l-3 4.5L18 13H5" },
+    { id: "payments", label: "Paiements", title: "Paiements", intro: "Confirmez les paiements reçus et relancez les retards.", icon: "M3 6h18v12H3zM3 10h18M7 15h4", admin: true },
   ] },
   { label: "Questions", tabs: [
     { id: "library", label: "Bibliothèque", title: "Bibliothèque", intro: "Toutes les questions du site : recherche, modification, publication et import.", icon: "M4 4h5v16H4zM9 4h5v16H9zM15.5 5l4-1 3 15-4 1z" },
     { id: "generate", label: "Studio", title: "Studio de questions", intro: "Générez un petit lot avec l'IA, relisez-le, puis publiez-le.", icon: "M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM19 17v4M17 19h4" },
     { id: "bulk", label: "Génération massive", title: "Génération massive", intro: "Créez des centaines de questions en brouillon, par lots.", icon: "M12 3l9 5-9 5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5" },
+    { id: "reports", label: "Signalements", title: "Signalements", intro: "Erreurs signalées par les élèves dans les questions.", icon: "M5 21V4M5 4h13l-3 4.5L18 13H5" },
   ] },
   { label: "Réglages", tabs: [
     { id: "ai", label: "IA du site", title: "IA du site", intro: "Le modèle qui répond aux élèves et ses limites d'utilisation.", icon: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4", admin: true },
@@ -49,6 +54,11 @@ export default function Admin() {
   const [tab, setTab] = useState<Tab>("library");
   const [filters, setFilters] = useState<Filters | undefined>(undefined);
   const [quoteStart, setQuoteStart] = useState<QuoteStart | undefined>(undefined);
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [overviewError, setOverviewError] = useState("");
+  const [paymentStart, setPaymentStart] = useState<PaymentFilter | undefined>(undefined);
+  const [orgStart, setOrgStart] = useState<{ id: string; section: OrgSection } | undefined>(undefined);
+  const [visit, setVisit] = useState(0);
   const [nonce, setNonce] = useState(0);
   const [error, setError] = useState("");
   const main = useRef<HTMLElement>(null);
@@ -56,7 +66,7 @@ export default function Admin() {
 
   const enter = (next: User) => {
     setUser(next);
-    setTab(next.role === "admin" ? "organizations" : "library");
+    setTab(next.role === "admin" ? "overview" : "library");
     setStatus("ready");
   };
   useEffect(() => {
@@ -70,15 +80,25 @@ export default function Admin() {
       .catch(() => { setStatus("unconfigured"); setError("Service administrateur indisponible sur cet hébergement."); });
   }, []);
 
-  const select = (next: Tab, start?: QuoteStart) => {
+  const loadOverview = useCallback(async () => {
+    setOverviewError("");
+    try { setOverview(await adminRequest<AdminOverview>("overview")); } catch (e) { setOverviewError(message(e)); }
+  }, []);
+  // Les compteurs du menu suivent ce qui vient d'être traité dans l'onglet quitté.
+  useEffect(() => { if (status === "ready" && isAdmin) void loadOverview(); }, [status, isAdmin, tab, loadOverview]);
+
+  const select = (next: Tab, start?: QuoteStart, more: { payments?: PaymentFilter; organization?: { id: string; section: OrgSection } } = {}) => {
     setQuoteStart(start);
+    setPaymentStart(more.payments);
+    setOrgStart(more.organization);
+    setVisit((v) => v + 1);
     setTab(next);
     window.scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
   };
   const openLibrary = (f: Filters) => { setFilters(f); setNonce((n) => n + 1); select("library"); };
   async function logout() {
-    try { await adminRequest("logout"); } catch { /* La session expire d'elle-même. */ } finally { setUser(null); setStatus("locked"); }
+    try { await adminRequest("logout"); } catch { /* La session expire d'elle-même. */ } finally { setUser(null); setOverview(null); setStatus("locked"); }
   }
 
   if (status !== "ready" || !user) return (
@@ -96,6 +116,9 @@ export default function Admin() {
   );
 
   const info = TABS.find((t) => t.id === tab)!;
+  const openOrg = (id: string, section: OrgSection) => select("organizations", undefined, { organization: { id, section } });
+  const count: Partial<Record<Tab, number>> = overview ? { quotes: overview.requests, payments: overview.payments.filter((p) => p.state === "declared" || p.state === "late").length } : {};
+  const needsOverview = tab === "overview" || tab === "payments";
   return (
     <div className="lexora-page adm">
       <aside className="adm-side">
@@ -109,7 +132,7 @@ export default function Admin() {
                 {tabs.map((t) => (
                   <button key={t.id} type="button" className="adm-navitem" aria-current={tab === t.id ? "page" : undefined} onClick={() => select(t.id)}>
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
-                    {t.label}
+                    {t.label}{Boolean(count[t.id]) && <span className="adm-count" aria-label={`${count[t.id]} à traiter`}>{count[t.id]}</span>}
                   </button>
                 ))}
               </div>
@@ -125,8 +148,12 @@ export default function Admin() {
       </aside>
       <main className="adm-main" ref={main} tabIndex={-1}>
         <header><h1>{info.title}</h1><p className="lexora-muted">{info.intro}</p></header>
-        {tab === "organizations" ? <OrganizationsTab />
-          : tab === "quotes" ? <QuotesTab start={quoteStart} />
+        {needsOverview && overviewError && <div role="alert" className="lexora-notice adm-orghead" style={{ marginBottom: 20 }}><span className="adm-row-main">{overviewError}</span><button type="button" className="adm-btn" onClick={() => void loadOverview()}>Réessayer</button></div>}
+        {needsOverview ? (!overview ? !overviewError && <p className="lexora-muted" role="status">Chargement…</p>
+            : tab === "overview" ? <OverviewTab data={overview} onOpen={openOrg} onQuotes={() => select("quotes")} onBank={() => select("quotes", { mode: "settings" })} onPayments={(payments) => select("payments", undefined, { payments })} />
+            : <PaymentsTab key={visit} data={overview} start={paymentStart} onReload={loadOverview} onOpen={openOrg} />)
+          : tab === "organizations" ? <OrganizationsTab key={visit} start={orgStart} onChange={loadOverview} />
+          : tab === "quotes" ? <QuotesTab key={visit} start={quoteStart} onChange={loadOverview} />
           : tab === "limits" ? <LimitsTab onStart={(start) => select("quotes", start)} />
           : tab === "library" ? <LibraryTab isAdmin={isAdmin} initialFilters={filters} nonce={nonce} />
           : tab === "bulk" ? <GenerationJobs isAdmin={isAdmin} onOpenLibrary={openLibrary} />

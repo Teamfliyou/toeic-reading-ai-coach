@@ -8,7 +8,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** Tarifs affichés sur le site : prix particulier, et bornes de la simulation des écoles. */
 export default function PricingForm({ pricing, limits, onSaved }: { pricing: SitePricing; limits: LimitsInfo; onSaved: (pricing: SitePricing) => void }) {
-  const [form, setForm] = useState({ solo: centsText(pricing.soloCents), soloNote: pricing.soloNote, org: centsText(pricing.orgCents), min: centsText(pricing.minCents), max: centsText(pricing.maxCents), advised: centsText(pricing.defaultCents), aiPct: String(pricing.aiPct) });
+  const [form, setForm] = useState({ solo: centsText(pricing.soloCents), soloNote: pricing.soloNote, org: centsText(pricing.orgCents), min: centsText(pricing.minCents), max: centsText(pricing.maxCents), advised: centsText(pricing.defaultCents), aiPct: String(pricing.aiPct), dueDays: String(pricing.dueDays) });
+  const [autoAccept, setAutoAccept] = useState(pricing.autoAccept);
   const [list, setList] = useState(pricing.commitments.map((c) => ({ months: String(c.months), pct: String(c.pct) })));
   const [soloOpen, setSoloOpen] = useState(pricing.soloOpen);
   const [busy, setBusy] = useState(false);
@@ -26,7 +27,7 @@ export default function PricingForm({ pricing, limits, onSaved }: { pricing: Sit
     setBusy(true);
     setError("");
     try {
-      const out = await adminRequest<{ pricing: SitePricing }>("pricing-save", { soloCents, soloOpen, orgCents, minCents, maxCents, defaultCents, soloNote: form.soloNote, aiPct: Number(form.aiPct), commitments: list.map((c) => ({ months: Number(c.months), pct: Number(c.pct) })) });
+      const out = await adminRequest<{ pricing: SitePricing }>("pricing-save", { soloCents, soloOpen, orgCents, minCents, maxCents, defaultCents, soloNote: form.soloNote, aiPct: Number(form.aiPct), dueDays: Number(form.dueDays), autoAccept, commitments: list.map((c) => ({ months: Number(c.months), pct: Number(c.pct) })) });
       onSaved(out.pricing);
       setSaved(true);
     } catch (err) { setError(message(err)); } finally { setBusy(false); }
@@ -62,6 +63,14 @@ export default function PricingForm({ pricing, limits, onSaved }: { pricing: Sit
           </div>
         ))}
         <div><button type="button" className="adm-btn" disabled={list.length >= 8} onClick={() => { setList([...list, { months: "", pct: "0" }]); setSaved(false); }}>Ajouter une durée</button></div>
+      </section>
+      <section className="lexora-card adm-stack">
+        <h2 className="adm-flush">Réponse et paiement</h2>
+        <div className="adm-fields">
+          <label>Envoyer le devis sans attendre votre accord<select className="lexora-admin-input" value={autoAccept} onChange={(e) => { setAutoAccept(e.target.value as SitePricing["autoAccept"]); setSaved(false); }}><option value="none">Jamais</option><option value="clients">Pour les écoles déjà clientes</option><option value="all">Pour toutes les demandes</option></select></label>
+          <label>Délai de paiement (jours)<input type="number" {...set("dueDays")} required min={0} max={120} /></label>
+        </div>
+        <p className="lexora-subtle adm-flush">{autoAccept === "all" ? "N'importe qui pourra ouvrir un espace école avant d'avoir payé, sans que vous ayez vérifié son identité." : autoAccept === "clients" ? "Une école cliente qui renouvelle ou ajoute des places reçoit son devis aussitôt. Vous répondez vous-même aux nouvelles écoles." : "Vous répondez vous-même à chaque demande."}{autoAccept !== "none" && " Une demande avec un besoin particulier, ou d'une école en retard de paiement, vous attend toujours."}</p>
       </section>
       <div className="adm-actions">
         {saved && <span role="status" className="adm-tag" data-tone="ok">Enregistré, visible sur le site d'ici une minute</span>}

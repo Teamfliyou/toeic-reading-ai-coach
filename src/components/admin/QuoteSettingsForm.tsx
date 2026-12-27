@@ -47,7 +47,7 @@ export default function QuoteSettingsForm({ settings, start, onSaved }: { settin
             <label>Site web<input {...field(i, "website")} maxLength={120} /></label>
           </div>
           <label>Adresse<textarea rows={2} {...field(i, "address")} maxLength={400} /></label>
-          <label>Coordonnées bancaires affichées sur le devis<textarea rows={2} {...field(i, "bank")} maxLength={300} placeholder="Facultatif" /></label>
+          <label>Coordonnées bancaires, montrées aux écoles pour leurs virements<textarea rows={2} {...field(i, "bank")} maxLength={300} placeholder="Titulaire du compte, IBAN et BIC" /></label>
           {companies.length > 1 && <div><button type="button" className="adm-btn adm-btn--danger" onClick={() => { setCompanies(companies.filter((_, j) => j !== i)); setSaved(false); }}>Retirer cette entreprise</button></div>}
         </fieldset>
       ))}

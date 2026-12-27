@@ -9,25 +9,28 @@ export interface Organization {
   seats: number | null; startsOn: string | null; endsOn: string | null;
   students: number; groups: number;
   payments: number; paidCents: number; pendingCents: number; lateCents: number;
+  /** Sommes que l'école dit avoir payées, à confirmer par l'administration. */
+  declaredCents: number;
 }
 export interface Student {
-  id: string; email: string; firstName: string; lastName: string; group: string; managed: boolean;
+  id: string; email: string; firstName: string; lastName: string; group: string; managed: boolean; suspended: boolean;
   active: boolean; linkExpiresAt: string | null; answers: number; correct: number; lastAnswerAt: string | null;
 }
 export type PaymentMethod = "" | "transfer" | "card" | "check" | "cash" | "other";
 export interface Payment {
   id: string; label: string; reference: string; amountCents: number; dueOn: string; paidOn: string | null;
-  method: PaymentMethod; note: string; state: "paid" | "late" | "pending";
+  method: PaymentMethod; note: string; state: "paid" | "declared" | "late" | "pending";
+  declaredOn: string | null; declaredMethod: PaymentMethod;
 }
 
 export const STATUS_LABELS: Record<OrgStatus, string> = { trial: "Essai", active: "Active", paused: "En pause", ended: "Terminée" };
 export const METHOD_LABELS: Record<PaymentMethod, string> = { "": "Non précisé", transfer: "Virement", card: "Carte", check: "Chèque", cash: "Espèces", other: "Autre" };
-export const PAYMENT_LABELS: Record<Payment["state"], string> = { paid: "Payé", late: "En retard", pending: "À venir" };
+export const PAYMENT_LABELS: Record<Payment["state"], string> = { paid: "Reçu", declared: "À vérifier", late: "En retard", pending: "À venir" };
 
-export type Billing = "late" | "pending" | "paid" | "none";
-export const BILLING_LABELS: Record<Billing, string> = { late: "Paiement en retard", pending: "Paiement attendu", paid: "À jour", none: "Aucun paiement suivi" };
-export const billingOf = (o: Pick<Organization, "payments" | "pendingCents" | "lateCents">): Billing =>
-  o.lateCents > 0 ? "late" : o.pendingCents > 0 ? "pending" : o.payments > 0 ? "paid" : "none";
+export type Billing = "late" | "declared" | "pending" | "paid" | "none";
+export const BILLING_LABELS: Record<Billing, string> = { late: "Paiement en retard", declared: "Paiement à vérifier", pending: "Paiement attendu", paid: "À jour", none: "Aucun paiement suivi" };
+export const billingOf = (o: Pick<Organization, "payments" | "pendingCents" | "lateCents"> & { declaredCents?: number }): Billing =>
+  o.lateCents > 0 ? "late" : (o.declaredCents ?? 0) > 0 ? "declared" : o.pendingCents > 0 ? "pending" : o.payments > 0 ? "paid" : "none";
 
 export const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 export const euros = (cents: number) => (cents / 100).toLocaleString("fr-FR", { style: "currency", currency: "EUR" });
@@ -57,11 +60,11 @@ const day = (iso: string | null) => (iso ? frDate(iso) : "");
 
 export function organizationsFile(list: Organization[]) {
   const rows = [
-    ["Organisation", "Statut", "Paiement", "Encaissé (€)", "À venir (€)", "En retard (€)", "Élèves", "Places", "Début", "Fin", "Contact", "E-mail", "Téléphone"],
-    ...list.map((o) => [o.name, STATUS_LABELS[o.status], BILLING_LABELS[billingOf(o)], amount(o.paidCents), amount(o.pendingCents), amount(o.lateCents),
+    ["Organisation", "Statut", "Paiement", "Encaissé (€)", "À vérifier (€)", "À venir (€)", "En retard (€)", "Élèves", "Places", "Début", "Fin", "Contact", "E-mail", "Téléphone"],
+    ...list.map((o) => [o.name, STATUS_LABELS[o.status], BILLING_LABELS[billingOf(o)], amount(o.paidCents), amount(o.declaredCents ?? 0), amount(o.pendingCents), amount(o.lateCents),
       String(o.students), o.seats === null ? "" : String(o.seats), day(o.startsOn), day(o.endsOn), o.contactName, o.contactEmail, o.contactPhone]),
   ];
-  return { bytes: buildXlsx([{ name: "Organisations", rows, widths: [30, 12, 22, 14, 14, 14, 10, 10, 12, 12, 22, 30, 18], boldHeader: true }]), type: TYPE };
+  return { bytes: buildXlsx([{ name: "Organisations", rows, widths: [30, 12, 22, 14, 14, 14, 14, 10, 10, 12, 12, 22, 30, 18], boldHeader: true }]), type: TYPE };
 }
 export function paymentsFile(list: Payment[]) {
   const rows = [

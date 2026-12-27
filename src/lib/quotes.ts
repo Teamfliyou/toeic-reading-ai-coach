@@ -15,10 +15,19 @@ export interface Offer { name: string; limitCents: number; feeCents: number; dai
 export interface QuoteSettings {
   companies: Company[]; prefix: string; feeCents: number; vatPct: number; vatNote: string; validityDays: number; terms: string; offers: Offer[];
 }
+export type Schedule = "once" | "quarter" | "month";
+export const SCHEDULE_LABELS: Record<Schedule, string> = { once: "En une fois", quarter: "Tous les 3 mois", month: "Tous les mois" };
+/** Paiements prévus : même découpage que quote_bill (supabase/school_management.sql). `cents` est le plus élevé, à un centime près. */
+export function installments(total: number, months: number, schedule: Schedule = "once") {
+  const count = Math.max(1, Math.ceil(months / (schedule === "month" ? 1 : schedule === "quarter" ? 3 : months || 1)));
+  return { count, cents: Math.ceil(total / count) };
+}
 export interface QuoteData {
   company: Company; client: { name: string; contact: string; email: string; address: string };
   /** Explications et questions par jour promises ; absent des premiers devis. */
   daily?: number | null;
+  /** Rythme et délai de paiement ; absents des premiers devis. */
+  schedule?: Schedule; dueDays?: number;
   issuedOn: string; validUntil: string; students: number; months: number; limitCents: number; feeCents: number; description: string;
   extras: { label: string; quantity: number; unitCents: number }[]; discountPct: number; vatPct: number; vatNote: string; terms: string;
 }
@@ -33,6 +42,9 @@ export interface SitePricing {
   soloCents: number; soloNote: string; soloOpen: boolean;
   /** Frais de service fixes, par établissement et par mois. */
   orgCents: number; minCents: number; maxCents: number; defaultCents: number; aiPct: number; commitments: { months: number; pct: number }[];
+  dueDays: number;
+  /** Devis envoyés sans attendre l'administration. */
+  autoAccept: "none" | "clients" | "all";
 }
 
 type Extra = QuoteData["extras"][number];
@@ -41,6 +53,8 @@ export const SERVICE_FEE = "Frais de service, par mois";
 export const serviceFee = (orgCents: number, months: number): Extra[] => (orgCents > 0 ? [{ label: SERVICE_FEE, quantity: months, unitCents: orgCents }] : []);
 export const isServiceFee = (e: Extra, months: number) => e.label === SERVICE_FEE && e.quantity === months;
 
+export type Purpose = "new" | "renew" | "seats";
+export const PURPOSE_LABELS: Record<Purpose, string> = { new: "Nouveau client", renew: "Renouvellement", seats: "Places en plus" };
 export type RequestStatus = "new" | "in_progress" | "refused" | "closed";
 /** Demande de devis reçue du site ou notée par l'administration. */
 export interface QuoteRequest {
@@ -49,6 +63,9 @@ export interface QuoteRequest {
   kind: "" | "school" | "administration" | "company" | "other"; priceCents: number | null; discountPct: number; reply: string;
   /** Date à laquelle l'école a validé le devis et ouvert son espace. */
   claimedAt: string | null; quoteStatus: QuoteStatus | null;
+  schedule: Schedule; purpose: Purpose;
+  /** École déjà cliente : elle répond depuis son espace, sans lien. */
+  organizationId: string | null;
 }
 export const REQUEST_STATUS: Record<RequestStatus, string> = { new: "Nouvelle", in_progress: "En cours", refused: "Refusée", closed: "Sans suite" };
 

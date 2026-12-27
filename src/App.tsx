@@ -135,7 +135,7 @@ function Suspended() {
     <div className="lexora-page">
       <main className="lexora-shell lexora-content" style={{ maxWidth: 560, minHeight: "100vh", display: "grid", alignContent: "center" }}>
         <h1 className="lexora-heading">Accès suspendu</h1>
-        <p className="lexora-muted">L'accès de votre établissement à Lernoviq est suspendu pour le moment. Vos progrès sont conservés. Contactez votre établissement pour en savoir plus.</p>
+        <p className="lexora-muted">Votre accès à Lernoviq est suspendu pour le moment. Vos progrès sont conservés. Contactez votre établissement pour en savoir plus.</p>
         <div style={{ marginTop: 20 }}><button type="button" className="lexora-secondary" onClick={() => void signOut()}>Se déconnecter</button></div>
       </main>
     </div>

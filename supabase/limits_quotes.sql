@@ -40,10 +40,10 @@ language sql stable security definer set search_path = '' as $$
     and e.created_at >= date_trunc('month', now() at time zone 'utc') at time zone 'utc';
 $$;
 
--- Compte créé pour une école dont l'accès est coupé (et par aucune autre école ouverte). Un compte personnel n'est jamais coupé.
+-- Compte créé pour une école dont l'accès est coupé, ou élève suspendu par son école (et par aucune autre école ouverte). Un compte personnel n'est jamais coupé.
 create or replace function public.account_suspended(p_user uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select coalesce(bool_and(o.status in ('paused', 'ended')) and bool_and(s.managed), false)
+  select coalesce(bool_and(o.status in ('paused', 'ended') or s.suspended) and bool_and(s.managed), false)
   from public.organization_students s join public.organizations o on o.id = s.organization_id
   where s.user_id = p_user;
 $$;
@@ -133,6 +133,10 @@ alter table public.quotes enable row level security;
 revoke all on table public.quotes from anon, authenticated;
 grant select, insert, update, delete on table public.quotes to service_role;
 
+-- Paiements créés automatiquement à l'acceptation d'un devis (quote_bill, school_management.sql).
+alter table public.organization_payments add column if not exists quote_id uuid references public.quotes(id) on delete set null;
+create index if not exists idx_organization_payments_quote on public.organization_payments (quote_id);
+
 create or replace function public.quote_list() returns jsonb
 language sql stable set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', q.id, 'number', q.number, 'organizationId', q.organization_id,
@@ -165,10 +169,24 @@ $$;
 
 create or replace function public.quote_status(p_id uuid, p_status text) returns jsonb
 language plpgsql set search_path = '' as $$
-declare v_number text;
+declare v_number text; v_before text; v_request uuid;
 begin
-  update public.quotes set status = p_status, updated_at = now() where id = p_id returning number into v_number;
+  select number, status into v_number, v_before from public.quotes where id = p_id for update;
   if v_number is null then raise exception 'Devis introuvable.'; end if;
+  -- Revenir sur un devis accepté annule ses échéances, sauf si l'école a déjà payé ou signalé un paiement.
+  if v_before = 'accepted' and p_status <> 'accepted' then
+    if exists (select 1 from public.organization_payments where quote_id = p_id and (paid_on is not null or declared_on is not null)) then
+      raise exception 'Ce devis a déjà un paiement reçu ou signalé : son statut ne peut plus changer.';
+    end if;
+    delete from public.organization_payments where quote_id = p_id;
+  end if;
+  update public.quotes set status = p_status, updated_at = now() where id = p_id;
+  if p_status = 'accepted' and v_before <> 'accepted' then
+    -- Renouvellement ou places demandés par une école cliente : son contrat suit le devis.
+    select id into v_request from public.quote_requests where quote_id = p_id and organization_id is not null and claimed_at is null;
+    if v_request is not null then perform public.org_quote_apply(v_request);
+    else perform public.quote_bill(p_id, public.org_today()); end if;
+  end if;
   return jsonb_build_object('number', v_number);
 end;
 $$;
