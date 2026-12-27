@@ -176,7 +176,10 @@
 .quote footer p{margin:2px 0 14px}
 .quote-sign{display:grid;align-content:start;min-height:130px;padding:14px 16px;border:1px solid var(--line2);border-radius:12px}
 @media(max-width:760px){.quote{padding:24px 18px}.quote-id{text-align:left}}
+.print-only{display:none!important}
 @media print{
+  body:has(>.print-only)>*:not(.print-only){display:none!important}
+  .print-only.adm{display:block!important}
   @page{size:A4;margin:0}
   .adm-side,.adm-main>header,.adm-noprint{display:none!important}
   .adm.lexora-page{display:block;min-height:0;background:#fff}
@@ -198,3 +201,33 @@
 .adm-offerform{padding:20px;border:1px solid var(--line);border-radius:18px;background:#FAF9F5}
 .adm-choices{display:flex;gap:8px;flex-wrap:wrap}
 .adm-choices .adm-btn[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* Repères de la barre latérale, listes d'actions et sélection d'élèves */
+.adm-count{margin-left:auto;min-width:24px;padding:2px 7px;border-radius:999px;background:var(--bad);color:#fff;font-size:12.5px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.adm-stats--4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.adm-stats--4 .adm-stat strong{font-size:28px;overflow-wrap:anywhere}
+.adm-stat small{display:block;margin-top:4px;font-size:13px;color:#3E424C}
+.adm-linkbtn{padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:700;text-align:left;text-decoration:underline;text-underline-offset:3px;cursor:pointer;overflow-wrap:anywhere}
+.adm-check{display:grid;place-items:center;width:32px;height:32px;margin:-4px 0;flex:none;cursor:pointer}
+.adm-check input,.adm-checkline input{width:20px;height:20px;accent-color:var(--ink);cursor:pointer}
+.adm-checkline{display:flex;align-items:center;gap:10px}
+.adm-checkline.adm-label{margin-bottom:12px}
+.adm-bulk{position:sticky;bottom:12px;z-index:4;display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-top:14px;padding:12px 16px;border-radius:18px;background:var(--ink);color:#fff}
+.adm-bulk .adm-row-actions{margin-left:auto}
+.adm-bulk input{min-height:38px;width:170px;padding:0 12px;border:0;border-radius:999px;font:inherit;font-size:14px;color:var(--ink)}
+.adm-bulk :focus-visible{outline-color:var(--lime)}
+.adm-table td:nth-child(n+2){white-space:nowrap;font-variant-numeric:tabular-nums}
+.adm-table .adm-usage{width:150px}
+.adm-plan{padding:20px 24px;border-radius:24px;background:var(--lilac)}
+.adm-plan p{margin:0;line-height:1.6}
+.adm-bank{margin:0;padding:16px 18px;border-radius:16px;background:#FAF9F5;border:1px solid var(--line);line-height:1.6}
+@media(max-width:1100px){.adm-stats--4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:960px){.adm-count{margin-left:2px}}
+@media(max-width:760px){.adm-stats--4 .adm-stat strong{font-size:22px}.adm-bulk .adm-row-actions{margin-left:0}}
+.adm-btnlink{display:inline-flex;align-items:center;text-decoration:none}
+.adm-alert--big{font-size:15px}
+.adm-views button{display:inline-flex;align-items:center;gap:8px}
+.track.track--inline{min-height:0;max-width:none!important}
+.adm--school .sim{margin-top:20px}
+.adm-tagbtn{border:0;font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.adm-tagbtn:hover{text-decoration:underline}

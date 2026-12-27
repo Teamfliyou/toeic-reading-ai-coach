@@ -47,7 +47,7 @@ for (const f of ["schema.sql", "questions_slug.sql", "questions_category.sql", "
 await db.exec(`create schema auth; create function auth.uid() returns uuid language sql stable as 'select null::uuid'; create table auth.users (id uuid primary key default gen_random_uuid(), email text unique, raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz);
   create table public.user_attempts (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id) on delete cascade, correct boolean, created_at timestamptz default now());
   insert into auth.users (email) values ('deja.inscrit@exemple.fr');`);
-for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "quote_requests.sql", "school_access.sql"]) await db.exec(read(`supabase/${f}`));
+for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "quote_requests.sql", "school_access.sql", "school_management.sql"]) await db.exec(read(`supabase/${f}`));
 
 if (process.env.DEMO_BULK) {
   const W = "manager report budget client invoice meeting schedule contract supplier shipment warehouse delivery customer account proposal agreement department director employee training seminar project deadline revenue forecast inventory purchase refund software network printer office conference reception visitor policy payroll".split(" ");

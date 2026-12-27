@@ -16,15 +16,15 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 type Edit = { id: string | null; organizationId: string | null; data: QuoteData | null; offer?: Offer | null; request?: QuoteRequest };
 type Stage = "requests" | "all" | QuoteStatus;
 /** Arrivée depuis le simulateur : faire un devis à ce budget, ou l'ajouter aux offres. */
-export interface QuoteStart { mode: "quote" | "offer"; cents: number }
+export type QuoteStart = { mode: "quote" | "offer"; cents: number } | { mode: "settings" };
 
 /** Devis : demandes à traiter, suivi par étape, création, aperçu imprimable, offres et entreprise émettrice. */
-export default function QuotesTab({ start }: { start?: QuoteStart }) {
+export default function QuotesTab({ start, onChange }: { start?: QuoteStart; onChange: () => Promise<void> }) {
   const [quotes, setQuotes] = useState<Quote[] | null>(null);
   const [settings, setSettings] = useState<QuoteSettings | null>(null);
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [limits, setLimits] = useState<LimitsInfo | null>(null);
-  const [view, setView] = useState<"list" | "offers" | "pricing" | "settings">(start?.mode === "offer" ? "offers" : "list");
+  const [view, setView] = useState<"list" | "offers" | "pricing" | "settings">(start?.mode === "offer" ? "offers" : start?.mode === "settings" ? "settings" : "list");
   const [stage, setStage] = useState<Stage | null>(null);
   const [requests, setRequests] = useState<QuoteRequest[]>([]);
   const [pricing, setPricing] = useState<SitePricing | null>(null);
@@ -63,7 +63,7 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
   async function act(run: () => Promise<void>): Promise<boolean> {
     setBusy(true);
     setError("");
-    try { await run(); return true; } catch (e) { setError(message(e)); return false; } finally { setBusy(false); }
+    try { await run(); void onChange(); return true; } catch (e) { setError(message(e)); return false; } finally { setBusy(false); }
   }
   const addRequest = (request: object) => act(async () => { await adminRequest("quote-request-save", request); await load(); });
   const requestStatus = (r: QuoteRequest, status: RequestStatus) => void act(async () => { await adminRequest("quote-request-status", { requestId: r.id, status }); await load(); });
@@ -72,17 +72,18 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
     overBudget: Boolean(limits && limitCents && limits.maxCents + limitCents * (request.students ?? 0) > limits.siteEffectiveCents),
   });
   const acceptRequest = (r: QuoteRequest) => {
-    if (!window.confirm(`Accepter la demande de ${r.client} ? Vérifiez que ${r.contact || "cette personne"} (${r.email}) représente bien l'établissement : cette personne pourra valider le devis et ouvrir l'espace de l'école.`)) return;
+    if (!window.confirm(r.organizationId ? `Accepter la demande de ${r.client} ? Le devis s'affichera dans son espace, où l'école pourra le valider.` : `Accepter la demande de ${r.client} ? Vérifiez que ${r.contact || "cette personne"} (${r.email}) représente bien l'établissement : cette personne pourra valider le devis et ouvrir l'espace de l'école.`)) return;
     void act(async () => {
       const { number, token } = await adminRequest<{ number: string; token: string }>("quote-request-accept", { requestId: r.id });
-      showLink(r, token, `Demande acceptée, devis ${number} créé.`, offerFor(r.priceCents ?? 0, pricing?.aiPct ?? 0, limits?.costs.explain ?? 0).limitCents);
+      if (r.organizationId) setNotice(`Demande acceptée, devis ${number} créé. ${r.client} le voit dans son espace.`);
+      else showLink(r, token, `Demande acceptée, devis ${number} créé.`, offerFor(r.priceCents ?? 0, pricing?.aiPct ?? 0, limits?.costs.explain ?? 0).limitCents);
       setStage("requests");
       await load();
     });
   };
   const refuseRequest = (r: QuoteRequest, reply: string) => act(async () => { await adminRequest("quote-request-refuse", { requestId: r.id, reply }); setStage("requests"); await load(); });
   const linkRequest = (r: QuoteRequest) => void act(async () => { showLink(r, (await adminRequest<{ token: string }>("quote-request-link", { requestId: r.id })).token, "Nouveau lien créé."); });
-  const quoteRequest = (request: QuoteRequest) => setEdit({ id: null, organizationId: null, data: null, request,
+  const quoteRequest = (request: QuoteRequest) => setEdit({ id: null, organizationId: request.organizationId, data: null, request,
     offer: request.priceCents !== null && pricing && limits ? offerFor(request.priceCents, pricing.aiPct, limits.costs.explain) : null });
   const removeRequest = (r: QuoteRequest) => {
     if (window.confirm(`Supprimer définitivement la demande de ${r.client} ?`)) void act(async () => { await adminRequest("quote-request-delete", { requestId: r.id }); await load(); });
@@ -115,7 +116,7 @@ export default function QuotesTab({ start }: { start?: QuoteStart }) {
   const alert = error && <p role="alert" className="lexora-notice adm-flush">{error}</p>;
   if (!quotes || !settings || !limits || !pricing) return alert || <p className="lexora-muted" role="status">Chargement des devis…</p>;
 
-  if (edit) return <QuoteEditor initial={edit.data} offer={edit.offer ?? null} orgCents={edit.request ? pricing.orgCents : 0} organizationId={edit.organizationId} quoteId={edit.id} settings={settings} organizations={organizations} limits={limits} request={edit.request}
+  if (edit) return <QuoteEditor initial={edit.data} offer={edit.offer ?? null} orgCents={edit.request && edit.request.purpose !== "seats" ? pricing.orgCents : 0} dueDays={pricing.dueDays} organizationId={edit.organizationId} quoteId={edit.id} settings={settings} organizations={organizations} limits={limits} request={edit.request}
     onCancel={() => setEdit(null)} onSaved={async (id, warning, token) => {
       const request = edit.request;
       await load();

@@ -13,9 +13,11 @@ const STEP = 100;
 const TTL_MS = 60_000;
 export const DEFAULT_PRICING = {
   soloCents: 1000, soloNote: "Aucun paiement n'est demandé pour l'instant.", soloOpen: false,
-  orgCents: 1000, minCents: 100, maxCents: 2000, defaultCents: 100, aiPct: 10,
+  orgCents: 1000, minCents: 100, maxCents: 2000, defaultCents: 100, aiPct: 10, dueDays: 30, autoAccept: "clients",
   commitments: [[3, 0], [6, 5], [10, 5], [12, 10], [24, 15]].map(([months, pct]) => ({ months, pct })),
 };
+/** Devis envoyés sans attendre l'administration : aucun, ceux des écoles déjà clientes, ou tous. */
+const AUTO = ["none", "clients", "all"];
 let cached = null;
 export const resetPricingCache = () => { cached = null; };
 
@@ -41,6 +43,8 @@ export function parsePricing(input) {
     orgCents: whole(p.orgCents, "Frais de service par établissement", 0, 100_000),
     minCents: euros(p.minCents, "Prix minimum"), maxCents: euros(p.maxCents, "Prix maximum"), defaultCents: euros(p.defaultCents, "Prix conseillé"),
     aiPct: whole(p.aiPct, "Part réservée à l'IA (0 à 100 %)", 0, 100),
+    dueDays: whole(p.dueDays, "Délai de paiement (0 à 120 jours)", 0, 120),
+    autoAccept: AUTO.includes(p.autoAccept) ? p.autoAccept : "none",
     commitments: list.map((c) => {
       const pct = Number(c?.pct);
       if (!Number.isFinite(pct) || pct < 0 || pct > 100) throw new Error("Remise : entre 0 et 100 %.");
@@ -90,7 +94,7 @@ export async function publicPricing({ vatPct, vatNote }) {
     const { priceCents, explanations, daily } = levelFor(cents, p.aiPct, cost);
     levels.push({ priceCents, explanations, daily });
   }
-  const value = { soloCents: p.soloCents, soloNote: p.soloNote, soloOpen: p.soloOpen, orgCents: p.orgCents, defaultCents: p.defaultCents, levels, commitments: p.commitments, vatPct, vatNote };
+  const value = { soloCents: p.soloCents, soloNote: p.soloNote, soloOpen: p.soloOpen, orgCents: p.orgCents, defaultCents: p.defaultCents, levels, commitments: p.commitments, dueDays: p.dueDays, instant: p.autoAccept === "all", vatPct, vatNote };
   cached = { at: Date.now(), value };
   return value;
 }

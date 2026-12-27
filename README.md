@@ -394,8 +394,10 @@ Un éditeur peut générer et publier des questions, mais ne peut pas gérer les
 3. Un élève déjà inscrit est seulement rattaché : l'administration ne peut ni changer son mot de passe ni supprimer son compte.
 4. Retirer un élève ou supprimer une organisation conserve les comptes et les progrès.
 
-5. **Paiements** : suivi manuel (à venir, payé, en retard) ; le site n'encaisse rien. Une organisation avec des paiements ne peut pas être supprimée : passez-la au statut « Terminée ».
-6. Le statut et le nombre de places sont indicatifs et ne bloquent pas l'accès des élèves.
+5. **Paiements** : créés tout seuls quand une école valide son devis (en une fois, par trimestre ou par mois). L'école signale son virement depuis son espace, un administrateur confirme la réception dans **Administration → Paiements**. Le site n'encaisse rien et ne lit pas votre compte bancaire. Une organisation avec des paiements ne peut pas être supprimée : passez-la au statut « Terminée ».
+6. **Espace école** (`#/ecole`) : l'établissement importe, suspend ou supprime ses élèves, renvoie les accès, invite d'autres responsables, suit sa consommation et ses paiements, puis renouvelle ou ajoute des places. Le devis d'une école déjà cliente part sans attendre votre accord ; ce choix se règle dans **Devis → Tarifs du site**.
+7. **Vue d'ensemble** : ce qui vous attend, les sommes reçues ou en retard, et la consommation de chaque organisation.
+8. Couper l'accès d'une organisation (« En pause » ou « Terminée ») ferme son espace et bloque les élèves qu'elle a inscrits. L'école ne peut pas dépasser son nombre de places ; un administrateur le peut.
 
 Essai local sans Supabase : `npm run demo:bank -- --rebuild`, puis `http://localhost:4173/#/admin`.
 

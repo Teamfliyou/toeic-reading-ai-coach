@@ -1,13 +1,14 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 // Site public et espace école : tarifs, demande de devis, suivi et actions du responsable.
 import { createContext, useContext } from "react";
-import { isServiceFee, quoteTotals, type Company } from "./quotes";
+import type { Payment } from "./organizations";
+import { isServiceFee, quoteTotals, type Company, type Purpose, type Schedule } from "./quotes";
 import { getAccessToken } from "./supabaseAuth";
 
 export interface Level { priceCents: number; explanations: number; daily: number }
 export interface Pricing {
   soloCents: number; soloNote: string; soloOpen: boolean; orgCents: number; defaultCents: number; levels: Level[];
-  commitments: { months: number; pct: number }[]; vatPct: number; vatNote: string;
+  commitments: { months: number; pct: number }[]; dueDays: number; instant: boolean; vatPct: number; vatNote: string;
 }
 export type Kind = "" | "school" | "administration" | "company" | "other";
 export const KIND_LABELS: Record<Exclude<Kind, "">, string> = { school: "École ou université", administration: "Administration", company: "Entreprise", other: "Autre" };
@@ -16,15 +17,28 @@ export const KIND_LABELS: Record<Exclude<Kind, "">, string> = { school: "École 
 export interface PublicQuote {
   number: string; status: "sent" | "accepted" | "refused"; unitCents: number; students: number; months: number; description: string;
   daily?: number | null; discountPct: number; vatPct: number; vatNote: string; terms: string; issuedOn: string; validUntil: string;
-  extras: { label: string; quantity: number; unitCents: number }[]; company: Company; client: { name: string };
+  extras: { label: string; quantity: number; unitCents: number }[]; company: Company; client: { name: string; contact: string; email: string; address: string }; schedule?: Schedule; dueDays?: number;
 }
 export type TrackState = "pending" | "proposal" | "expired" | "declined" | "refused" | "open";
 export interface Tracking {
   state: TrackState; client: string; contact: string; email: string; createdAt: string; students: number | null; months: number | null;
-  priceCents: number | null; discountPct: number; reply: string; hasAccount: boolean; quote: PublicQuote | null;
+  priceCents: number | null; discountPct: number; schedule: Schedule; reply: string; hasAccount: boolean; quote: PublicQuote | null;
 }
 export interface School {
   id: string; name: string; open: boolean; seats: number | null; students: number; startsOn: string | null; endsOn: string | null; quote: PublicQuote | null;
+}
+/** Demande faite par une école déjà cliente, depuis son espace. */
+export interface SchoolRequest {
+  id: string; purpose: Purpose; createdAt: string; students: number | null; months: number | null; priceCents: number | null; discountPct: number;
+  schedule: Schedule; reply: string; state: TrackState | "cancelled"; quote: PublicQuote | null;
+}
+interface Usage { requests: number; answers: number; share: number }
+/** Consommation, paiements et demandes d'une école. `extend` : conditions d'un ajout de places. */
+export interface SchoolOverview {
+  /** Où virer et à qui écrire. */
+  pay: { bank: string; email: string };
+  usage: Usage & { activeStudents: number }; students: (Usage & { id: string })[]; payments: Omit<Payment, "note">[]; requests: SchoolRequest[];
+  extend: { months: number; unitCents: number; discountPct: number; vatPct: number; endsOn: string } | null; instant: boolean;
 }
 export interface SchoolAccess { suspended: boolean; schools: School[] }
 

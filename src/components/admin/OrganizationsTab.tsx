@@ -3,17 +3,17 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { adminRequest } from "@/lib/bank/api";
 import { downloadFile } from "@/lib/bank/template";
 import { BILLING_LABELS, STATUS_LABELS, billingOf, contractAlert, euros, organizationsFile, today, type Billing, type Organization } from "@/lib/organizations";
+import type { OrgSection } from "@/lib/overview";
 import OrganizationView from "./OrganizationView";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 export const plural = (n: number, word: string) => `${n.toLocaleString("fr-FR")} ${word}${n > 1 ? "s" : ""}`;
-const sum = (list: Organization[], key: "paidCents" | "pendingCents" | "lateCents") => list.reduce((total, o) => total + o[key], 0);
 
-/** Organisations clientes : vue d'ensemble des paiements, liste, puis fiche d'une organisation. */
-export default function OrganizationsTab() {
+/** Organisations clientes : liste, puis fiche d'une organisation (`start` : fiche à ouvrir en arrivant). */
+export default function OrganizationsTab({ start, onChange }: { start?: { id: string; section: OrgSection }; onChange: () => Promise<void> }) {
   const [organizations, setOrganizations] = useState<Organization[] | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [name, setName] = useState("");
+  const [selected, setSelected] = useState<string | null>(start?.id ?? null);
+  const [name, setName] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [billing, setBilling] = useState<Billing | "">("");
   const [status, setStatus] = useState("");
@@ -36,7 +36,7 @@ export default function OrganizationsTab() {
     setError("");
     try {
       const { organization } = await adminRequest<{ organization: { id: string } }>("org-create", { name });
-      setName("");
+      setName(null);
       await load();
       setSelected(organization.id);
     } catch (err) {
@@ -53,27 +53,23 @@ export default function OrganizationsTab() {
   }, [all, search, billing, status]);
 
   const current = all.find((o) => o.id === selected);
-  if (current) return <OrganizationView key={current.id} organization={current} onBack={() => setSelected(null)} onChange={load} />;
+  if (start && selected === start.id && organizations === null) return <p className="lexora-muted" role="status">Chargement…</p>;
+  if (current) return <OrganizationView key={current.id} start={current.id === start?.id ? start.section : undefined} organization={current} onBack={() => setSelected(null)} onChange={async () => { await load(); void onChange(); }} />;
 
-  const late = all.filter((o) => o.lateCents > 0).length;
   return (
     <div className="adm-stack">
-      {all.length > 0 && (
-        <div className="adm-stats">
-          <div className="adm-stat adm-stat--money" data-tone="lime"><strong>{euros(sum(all, "paidCents"))}</strong><span>encaissés</span></div>
-          <div className="adm-stat adm-stat--money"><strong>{euros(sum(all, "pendingCents"))}</strong><span>à venir</span></div>
-          <div className="adm-stat adm-stat--money" data-tone={late ? "warn" : undefined}><strong>{euros(sum(all, "lateCents"))}</strong><span>en retard{late > 0 && ` · ${plural(late, "organisation")}`}</span></div>
-        </div>
+      {name === null ? <div className="adm-orghead"><span className="lexora-subtle adm-row-main">Une organisation est créée toute seule quand une école valide son devis.</span><button type="button" className="lexora-secondary" onClick={() => setName("")}>Nouvelle organisation</button></div> : (
+        <form className="lexora-card adm-inline" onSubmit={create}>
+          <label>Nom de l'organisation
+            <input className="lexora-admin-input" required autoFocus minLength={2} maxLength={120} placeholder="Ex : Lycée Pasteur, IUT de Lille…" value={name} onChange={(e) => setName(e.target.value)} />
+          </label>
+          <button className="lexora-primary" disabled={busy}>{busy ? "Création…" : "Créer"}</button>
+          <button type="button" className="adm-btn" onClick={() => setName(null)}>Annuler</button>
+        </form>
       )}
-      <form className="lexora-card adm-inline" onSubmit={create}>
-        <label>Nouvelle organisation
-          <input className="lexora-admin-input" required minLength={2} maxLength={120} placeholder="Ex : Lycée Pasteur, IUT de Lille…" value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <button className="lexora-primary" disabled={busy}>{busy ? "Création…" : "Créer"}</button>
-      </form>
       {error && <p role="alert" className="lexora-notice adm-flush">{error}</p>}
       {organizations === null ? <p className="lexora-muted" role="status">Chargement…</p> : all.length === 0 ? (
-        !error && <section className="lexora-card adm-empty"><h2>Aucune organisation</h2><p className="lexora-muted">Créez une école ou une entreprise ci-dessus, puis importez ses élèves et suivez ses paiements.</p></section>
+        !error && <section className="lexora-card adm-empty"><h2>Aucune organisation</h2><p className="lexora-muted">Créez une école ou une entreprise, ou attendez qu'une école valide son devis.</p></section>
       ) : <>
         <div className="adm-filters adm-flush" role="search">
           <input className="lexora-admin-input" type="search" aria-label="Rechercher une organisation" placeholder="Rechercher une organisation ou un contact…" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -95,7 +91,7 @@ export default function OrganizationsTab() {
                 <strong>{o.name}</strong>
                 <span className="lexora-subtle">{o.seats ? `${o.students} / ${plural(o.seats, "place")}` : plural(o.students, "élève")}{o.groups > 0 && ` · ${plural(o.groups, "classe")}`}</span>
                 <span className="adm-tags">
-                  <span className="adm-tag" data-tone={state === "late" ? "warn" : state === "paid" ? "ok" : undefined}>{BILLING_LABELS[state]}{state === "late" ? ` · ${euros(o.lateCents)}` : state === "pending" ? ` · ${euros(o.pendingCents)}` : ""}</span>
+                  <span className="adm-tag" data-tone={state === "late" || state === "declared" ? "warn" : state === "paid" ? "ok" : undefined}>{BILLING_LABELS[state]}{state === "late" ? ` · ${euros(o.lateCents)}` : state === "declared" ? ` · ${euros(o.declaredCents)}` : state === "pending" ? ` · ${euros(o.pendingCents)}` : ""}</span>
                   {o.status !== "active" && <span className="adm-tag">{STATUS_LABELS[o.status]}</span>}
                 </span>
                 {alert && <span className="adm-alert">{alert}</span>}

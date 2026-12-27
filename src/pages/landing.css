@@ -76,6 +76,16 @@
 .sim-months input:checked+span{background:var(--ink);border-color:var(--ink);color:#fff}
 .sim-months input:focus-visible+span{outline:3px solid var(--ink);outline-offset:3px}
 .sim-months small{font-size:13px;opacity:.8}
+.sim-block{display:grid;gap:10px}
+.sim-quick{display:flex;flex-wrap:wrap;gap:8px}
+.sim-quick button{min-height:38px;padding:0 16px;border:1px solid var(--line2);border-radius:999px;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.sim-levels{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:14px}
+.sim-levels button{display:grid;align-content:start;gap:2px;padding:14px;border:1px solid var(--line2);border-radius:16px;background:#fff;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.sim-levels strong{font-family:"Space Grotesk",sans-serif;font-size:22px}
+.sim-levels span{font-size:13px;line-height:1.4}
+.sim-levels small{margin-top:4px;font-size:12.5px;font-weight:700}
+.sim-quick button:hover,.sim-levels button:hover{border-color:var(--ink)}
+.sim-quick button[aria-pressed=true],.sim-levels button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
 .sim-trap{position:absolute;left:-9999px}
 .sim-result{position:sticky;top:96px;display:grid;gap:18px;padding:32px;border-radius:28px;background:var(--lime)}
 .sim-result p{margin:0}

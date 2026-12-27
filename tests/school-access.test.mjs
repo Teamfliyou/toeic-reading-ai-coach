@@ -25,8 +25,9 @@ before(async () => {
   await db.exec(`create schema auth;
     create table auth.users (id uuid primary key, email text unique, raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
-    create table public.user_attempts (id uuid primary key default gen_random_uuid(), user_id uuid, correct boolean, created_at timestamptz default now());`);
-  for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "quote_requests.sql", "school_access.sql"]) await db.exec(read(f));
+    create table public.user_attempts (id uuid primary key default gen_random_uuid(), user_id uuid, correct boolean, created_at timestamptz default now());
+    grant usage on schema auth to service_role; grant all on auth.users to service_role;`);
+  for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "quote_requests.sql", "school_access.sql", "school_management.sql"]) await db.exec(read(f));
 });
 after(async () => { globalThis.fetch = originalFetch; clearSupabaseEnv(); await db.close(); });
 beforeEach(async () => {
@@ -36,7 +37,7 @@ beforeEach(async () => {
   resetPricingCache();
   audits = [];
   sessions = new Map();
-  await db.exec("delete from public.quote_requests; delete from public.quotes; delete from public.organizations; delete from auth.users; delete from public.ai_usage_events; delete from public.app_settings;");
+  await db.exec("delete from public.quote_requests; delete from public.organization_payments; delete from public.quotes; delete from public.organizations; delete from auth.users; delete from public.ai_usage_events; delete from public.user_attempts; delete from public.app_settings;");
   globalThis.fetch = fakeSupabase(db, async (url, init = {}) => {
     const href = String(url), body = init.body ? JSON.parse(init.body) : null;
     if (href.includes("admin_audit_log")) { audits.push(body[0]); return jsonResponse([]); }
@@ -261,9 +262,176 @@ test("couper puis rouvrir : responsable, élèves de l'école et IA ; les compte
   assert.equal((await school("org-students", { organizationId: org.id }, session)).status, 403);
 });
 
+const payments = async (org) => (await admin("org-payments", { organizationId: org.id })).data.payments.sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+const sumOf = (list) => list.reduce((n, p) => n + p.amountCents, 0);
+
+test("échéances : créées à l'acceptation, au centime près, puis signalées par l'école et confirmées par l'administration", async () => {
+  const { org, session, request } = await openSchool({ students: 7, priceCents: 300, schedule: "quarter" });
+  assert.equal(request.schedule, "quarter");
+  let list = await payments(org);
+  // 10 mois par trimestre : 4 paiements. (7 × 3 € + 10 €) × 10 mois − 5 % = 294,50 € HT, 353,40 € TTC
+  assert.deepEqual([list.length, sumOf(list), list.every((p) => p.state === "pending")], [4, 35340, true]);
+  const [saved] = (await admin("quotes")).data.quotes;
+  assert.equal(quoteTotals(saved.data).total, 35340);
+  assert.deepEqual(list.map((p) => p.reference.slice(-2)), ["-1", "-2", "-3", "-4"]);
+
+  const [first] = list;
+  assert.equal((await school("payment-declare", { organizationId: org.id, paymentId: first.id, on: "2026-12-23", method: "nimporte" }, session)).status, 400);
+  assert.equal((await school("payment-declare", { organizationId: org.id, paymentId: first.id, on: "2026-12-23", method: "transfer" }, session)).status, 200);
+  const seen = (await school("overview", { organizationId: org.id }, session)).data;
+  assert.deepEqual([seen.payments.filter((p) => p.state === "declared").length, seen.payments.some((p) => "note" in p)], [1, false]);
+  assert.equal((await admin("overview")).data.organizations[0].declaredCents, first.amountCents);
+  // Coordonnées bancaires : signalées tant qu'elles manquent, puis montrées à l'école même si son devis est plus ancien.
+  assert.deepEqual([(await admin("overview")).data.bankMissing, seen.pay.bank], [true, ""]);
+  assert.equal((await admin("quote-settings-save", { companies: [{ name: "Lernoviq", bank: "IBAN de test" }] })).status, 200);
+  assert.deepEqual([(await admin("overview")).data.bankMissing, (await school("overview", { organizationId: org.id }, session)).data.pay.bank], [false, "IBAN de test"]);
+  // L'école ne peut pas confirmer elle-même la réception.
+  assert.equal((await school("org-payment-mark", { organizationId: org.id, paymentId: first.id, paidOn: "2026-12-23" }, session)).status, 404);
+  assert.equal((await admin("org-payment-mark", { organizationId: org.id, paymentId: first.id, paidOn: "2026-12-24" }, "editor")).status, 403);
+  assert.equal((await admin("org-payment-mark", { organizationId: org.id, paymentId: first.id, paidOn: "2026-12-24" })).status, 200);
+  list = await payments(org);
+  assert.deepEqual([list[0].state, list[0].method], ["paid", "transfer"]);
+  assert.equal((await school("payment-declare", { organizationId: org.id, paymentId: first.id, on: null }, session)).status, 409);
+  assert.equal((await admin("quote-status", { quoteId: saved.id, status: "draft" })).status, 409);
+  assert.equal((await admin("org-payment-mark", { organizationId: org.id, paymentId: first.id, paidOn: null })).status, 200);
+  assert.equal((await payments(org))[0].state, "pending");
+});
+
+test("échéances : devis accepté à la main, annulation, ancien devis sans paiement, et TVA", async () => {
+  const { organization } = (await admin("org-create", { name: "IUT" })).data;
+  const quote = { company: { name: "Lernoviq" }, client: { name: "IUT" }, issuedOn: "2026-12-22", validUntil: "2099-01-21", students: 33, months: 7, limitCents: 10, feeCents: 123, extras: [{ label: "Formation", quantity: 1, unitCents: 9999 }], discountPct: 12.5, vatPct: 20, schedule: "month", dueDays: 0 };
+  const { id } = (await admin("quote-save", { quote, organizationId: organization.id })).data;
+  await admin("quote-status", { quoteId: id, status: "accepted" });
+  const list = await payments(organization);
+  assert.deepEqual([list.length, sumOf(list)], [7, quoteTotals(quote).total]);
+  await admin("quote-status", { quoteId: id, status: "accepted" });
+  assert.equal((await payments(organization)).length, 7);
+  await admin("quote-status", { quoteId: id, status: "sent" });
+  assert.equal((await payments(organization)).length, 0);
+  await db.query("update public.quotes set status = 'accepted' where id = $1", [id]);
+  assert.equal((await admin("overview")).data.organizations[0].usage.unbilled, true);
+  assert.equal((await admin("org-bill", { organizationId: organization.id })).data.created, 7);
+  assert.equal((await admin("org-bill", { organizationId: organization.id })).status, 409);
+});
+
+test("école cliente : places en plus et renouvellement depuis son espace, avec réponse immédiate", async () => {
+  const { org, session } = await openSchool({ students: 2 });
+  const ask = (body) => school("quote-request", { organizationId: org.id, ...body }, session);
+  const see = async () => (await school("overview", { organizationId: org.id }, session)).data;
+  const { extend } = await see();
+  assert.deepEqual([extend.months, extend.unitCents, extend.discountPct], [10, 1000, 5]);
+  assert.ok(!/limitCents|feeCents|maxCents|spentCents|aiPct/.test(JSON.stringify(await see())));
+
+  // Le prix envoyé par le navigateur est ignoré.
+  const seats = await ask({ purpose: "seats", students: 3, priceCents: 1, months: 1 });
+  assert.deepEqual([seats.status, seats.data.answered], [201, true], JSON.stringify(seats.data));
+  let [request] = (await see()).requests;
+  assert.deepEqual([request.state, request.quote.unitCents, request.quote.extras.length, request.quote.months], ["proposal", 1000, 0, 10]);
+  assert.equal((await ask({ purpose: "seats", students: 1 })).status, 409);
+  assert.equal((await school("quote-accept", { organizationId: org.id, requestId: request.id }, session)).status, 400);
+  assert.equal((await school("quote-accept", { organizationId: org.id, requestId: request.id, agree: true }, session)).status, 200);
+  assert.equal((await school("quote-accept", { organizationId: org.id, requestId: request.id, agree: true }, session)).status, 409);
+  let [now] = (await school("context", {}, session)).data.schools;
+  assert.deepEqual([now.seats, now.endsOn, now.quote.students], [5, org.endsOn, 2]);
+  assert.equal((await payments(org)).length, 2);
+
+  assert.equal((await ask({ purpose: "renew", students: 8, months: 12, priceCents: 150 })).status, 400);
+  const renew = await ask({ purpose: "renew", students: 8, months: 12, priceCents: 200, schedule: "month" });
+  assert.equal(renew.data.answered, true, JSON.stringify(renew.data));
+  // Un responsable d'une autre école ne peut ni voir ni valider cette demande.
+  const other = await openSchool({ client: "Autre", email: "x@autre.fr" });
+  assert.equal((await school("quote-accept", { organizationId: other.org.id, requestId: renew.data.requestId, agree: true }, other.session)).status, 409);
+  assert.equal((await school("quote-cancel", { organizationId: other.org.id, requestId: renew.data.requestId }, other.session)).status, 409);
+  assert.equal((await admin("quote-request-link", { requestId: renew.data.requestId })).status, 409);
+  assert.equal((await school("quote-accept", { organizationId: org.id, requestId: renew.data.requestId, agree: true }, session)).status, 200);
+  [now] = (await school("context", {}, session)).data.schools;
+  assert.deepEqual([now.seats, now.quote.unitCents], [8, 200]);
+  assert.equal(now.endsOn.slice(5), new Date(Date.UTC(+org.endsOn.slice(0, 4) + 1, +org.endsOn.slice(5, 7) - 1, +org.endsOn.slice(8))).toISOString().slice(5, 10));
+  assert.equal((await payments(org)).length, 14);
+});
+
+test("réponse immédiate : jamais avec un besoin particulier, un retard de paiement, ou si elle est désactivée", async () => {
+  const { org, session } = await openSchool();
+  const ask = async (body) => (await school("quote-request", { organizationId: org.id, purpose: "seats", students: 1, ...body }, session)).data;
+  const cancel = (requestId) => school("quote-cancel", { organizationId: org.id, requestId }, session);
+  const special = await ask({ message: "Deux sites" });
+  assert.equal(special.answered, false);
+  // L'administration accepte : le devis arrive dans l'espace de l'école, sans lien public.
+  assert.equal((await admin("quote-request-accept", { requestId: special.requestId })).status, 200);
+  assert.equal((await db.query("select access_hash h from public.quote_requests where id = $1", [special.requestId])).rows[0].h, null);
+  assert.equal((await cancel(special.requestId)).status, 200);
+  await db.exec("update public.organization_payments set due_on = '2020-01-01'");
+  const late = await ask({});
+  assert.equal(late.answered, false);
+  await cancel(late.requestId);
+  await db.exec("update public.organization_payments set due_on = '2099-01-01'");
+  const { pricing } = (await admin("quotes")).data;
+  await admin("pricing-save", { ...pricing, autoAccept: "none" });
+  assert.equal((await ask({})).answered, false);
+  await admin("pricing-save", { ...pricing, autoAccept: "all" });
+  const { token } = await submit({ email: "neuf@ecole.fr", client: "Neuve" });
+  assert.equal((await site("track", { token })).data.state, "proposal");
+});
+
+test("responsables : invitation, nouveau lien seulement avant l'ouverture du compte, jamais se retirer soi-même", async () => {
+  const { org, session } = await openSchool();
+  const call = (action, body) => school(action, { organizationId: org.id, ...body }, session);
+  const added = await call("org-manager-add", { email: "Prof@curie.fr", name: "M. Ali" });
+  assert.match(added.data.token, /^[\w-]{43}$/);
+  assert.equal((await call("org-manager-add", { email: "prof@curie.fr" })).status, 409);
+  let { managers } = (await call("org-managers", {})).data;
+  assert.deepEqual(managers.map((m) => [m.email, m.self, m.canInvite]), [["roy@curie.fr", true, false], ["prof@curie.fr", false, true]]);
+  assert.equal((await call("org-manager-link", { managerId: added.data.managerId })).status, 200);
+  await db.exec("update auth.users set last_sign_in_at = now()");
+  assert.equal((await call("org-manager-link", { managerId: added.data.managerId })).status, 409);
+  assert.equal((await call("org-manager-link", { managerId: managers[0].id })).status, 409);
+  assert.equal((await call("org-manager-remove", { managerId: managers[0].id })).status, 409);
+  assert.equal((await call("org-manager-remove", { managerId: added.data.managerId })).status, 200);
+  assert.equal((await call("org-managers", {})).data.managers.length, 1);
+});
+
+test("plusieurs élèves : suspendre, changer de classe, supprimer ; un compte personnel est seulement retiré", async () => {
+  const { org, session } = await openSchool({ students: 5 });
+  await school("org-import", { organizationId: org.id, students: [{ email: "e1@curie.fr" }, { email: "e2@curie.fr" }] }, session);
+  const perso = await account("perso@mail.fr");
+  await db.query("insert into public.organization_students (organization_id, user_id, email) values ($1, $2, 'perso@mail.fr')", [org.id, perso.id]);
+  const list = async () => (await school("org-students", { organizationId: org.id }, session)).data.students;
+  const ids = (await list()).map((s) => s.id);
+  const bulk = (operation, body = {}) => school("org-students-bulk", { organizationId: org.id, studentIds: ids, operation, ...body }, session);
+  assert.equal((await bulk("suspend")).data.done, 2);
+  const suspended = async (email) => (await school("context", {}, await login(email))).data.suspended;
+  assert.deepEqual([await suspended("e1@curie.fr"), await suspended("perso@mail.fr")], [true, false]);
+  await bulk("resume");
+  assert.equal(await suspended("e1@curie.fr"), false);
+  await bulk("group", { group: "T2" });
+  assert.ok((await list()).every((s) => s.group === "T2"));
+  assert.equal((await bulk("autre")).status, 400);
+  const other = await openSchool({ client: "Autre", email: "x@autre.fr" });
+  const foreign = await school("org-students-bulk", { organizationId: other.org.id, studentIds: ids, operation: "delete" }, other.session);
+  assert.deepEqual([foreign.data.done, foreign.data.failed.length], [0, 3]);
+  assert.deepEqual((await bulk("delete")).data, { done: 3, failed: [] });
+  assert.equal((await list()).length, 0);
+  assert.deepEqual((await db.query("select email from auth.users where email in ('e1@curie.fr', 'e2@curie.fr', 'perso@mail.fr')")).rows.map((r) => r.email), ["perso@mail.fr"]);
+});
+
+test("consommation : réponses et part du budget pour l'école, euros pour l'administration", async () => {
+  const { org, session } = await openSchool();
+  await school("org-import", { organizationId: org.id, students: [{ email: "e1@curie.fr" }] }, session);
+  const { rows: [{ id }] } = await db.query("select id from auth.users where email = 'e1@curie.fr'");
+  await db.query("insert into public.user_attempts (user_id, correct) values ($1, true), ($1, false)", [id]);
+  await db.query("insert into public.ai_usage_events (actor, status, reserved_usd, actual_usd) values ($1, 'succeeded', 0.5, 0.25), ($1 || ':course', 'released', 1, null)", [`user:${id}`]);
+  const { data } = await school("overview", { organizationId: org.id }, session);
+  assert.deepEqual([data.usage.answers, data.usage.requests, data.usage.activeStudents, data.students.length], [2, 1, 1, 1]);
+  assert.ok(data.usage.share > 0 && data.usage.share < 100);
+  const { organizations: [seen] } = (await admin("overview")).data;
+  assert.deepEqual([seen.usage.maxCents, seen.usage.contract.unitCents], [100, 1000]);
+  assert.ok(seen.usage.spentCents > 0);
+});
+
 test("SQL : élèves et visiteurs n'ont aucun accès", async () => {
   for (const role of ["anon", "authenticated"]) for (const query of ["select * from public.organization_managers", "select public.quote_request_track('x')", "select public.quote_request_claim('x', gen_random_uuid(), 'x')", "select public.quote_request_accept(gen_random_uuid(), '{}', 'L', 'x', 'x')",
     "select public.quote_request_access(gen_random_uuid(), 'x')", "select public.school_context(gen_random_uuid())", "select public.org_set_status(gen_random_uuid(), 'active')", "select public.account_suspended(gen_random_uuid())", "select public.org_managers(gen_random_uuid())",
+    "select public.org_usage(null, 1, 1)", "select public.payments_all()", "select public.quote_bill(gen_random_uuid(), current_date)", "select public.org_quote_accept(gen_random_uuid(), gen_random_uuid())", "select public.org_payment_mark(gen_random_uuid(), gen_random_uuid(), current_date)", "select public.org_manager_link(gen_random_uuid(), gen_random_uuid(), 'x', 1)",
     "select public.school_add_student(gen_random_uuid(), gen_random_uuid(), 'x', '', '', '', true)"]) {
     await assert.rejects(asRole(db, role, () => db.query(query)), /permission denied/, `${role} : ${query}`);
   }

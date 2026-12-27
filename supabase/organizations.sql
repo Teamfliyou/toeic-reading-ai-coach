@@ -118,6 +118,11 @@ create table if not exists public.organization_payments (
   created_by text,
   created_at timestamptz not null default now()
 );
+-- L'école signale son virement ; l'administration confirme ensuite que l'argent est bien arrivé.
+alter table public.organization_payments add column if not exists declared_on date;
+alter table public.organization_payments add column if not exists declared_method text not null default '';
+-- Accès d'un seul élève suspendu par son établissement ; ses progrès sont conservés.
+alter table public.organization_students add column if not exists suspended boolean not null default false;
 create index if not exists idx_organization_payments_org on public.organization_payments (organization_id, due_on desc);
 
 -- Lien d'activation : l'élève choisit lui-même son mot de passe. Seule l'empreinte du lien est conservée.
@@ -144,7 +149,7 @@ language sql stable set search_path = '' as $$
     'contactName', o.contact_name, 'contactEmail', o.contact_email, 'contactPhone', o.contact_phone,
     'address', o.address, 'seats', o.seats, 'startsOn', o.starts_on, 'endsOn', o.ends_on, 'notes', o.notes,
     'students', s.students, 'groups', s.groups,
-    'payments', p.payments, 'paidCents', p.paid, 'pendingCents', p.pending, 'lateCents', p.late
+    'payments', p.payments, 'paidCents', p.paid, 'pendingCents', p.pending, 'lateCents', p.late, 'declaredCents', p.declared
   ) order by lower(o.name)), '[]'::jsonb)
   from public.organizations o
   cross join lateral (
@@ -153,8 +158,9 @@ language sql stable set search_path = '' as $$
   cross join lateral (
     select count(*) as payments,
       coalesce(sum(y.amount_cents) filter (where y.paid_on is not null), 0) as paid,
-      coalesce(sum(y.amount_cents) filter (where y.paid_on is null and y.due_on >= public.org_today()), 0) as pending,
-      coalesce(sum(y.amount_cents) filter (where y.paid_on is null and y.due_on < public.org_today()), 0) as late
+      coalesce(sum(y.amount_cents) filter (where y.paid_on is null and y.declared_on is null and y.due_on >= public.org_today()), 0) as pending,
+      coalesce(sum(y.amount_cents) filter (where y.paid_on is null and y.declared_on is not null), 0) as declared,
+      coalesce(sum(y.amount_cents) filter (where y.paid_on is null and y.declared_on is null and y.due_on < public.org_today()), 0) as late
     from public.organization_payments y where y.organization_id = o.id) p;
 $$;
 
@@ -193,7 +199,7 @@ create or replace function public.org_students(p_org uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', s.user_id, 'email', s.email, 'firstName', s.first_name, 'lastName', s.last_name,
-    'group', s.group_name, 'managed', s.managed, 'createdAt', s.created_at,
+    'group', s.group_name, 'managed', s.managed, 'suspended', s.suspended, 'createdAt', s.created_at,
     'active', not s.managed or u.last_sign_in_at is not null or a.used_at is not null,
     'linkExpiresAt', case when a.used_at is null then a.expires_at end,
     'answers', t.answers, 'correct', t.correct, 'lastAnswerAt', t.last_at
@@ -222,7 +228,8 @@ language sql stable set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', y.id, 'label', y.label, 'reference', y.reference, 'amountCents', y.amount_cents,
     'dueOn', y.due_on, 'paidOn', y.paid_on, 'method', y.method, 'note', y.note,
-    'state', case when y.paid_on is not null then 'paid' when y.due_on < public.org_today() then 'late' else 'pending' end
+    'declaredOn', y.declared_on, 'declaredMethod', y.declared_method,
+    'state', case when y.paid_on is not null then 'paid' when y.declared_on is not null then 'declared' when y.due_on < public.org_today() then 'late' else 'pending' end
   ) order by y.due_on desc, y.created_at desc), '[]'::jsonb)
   from public.organization_payments y where y.organization_id = p_org;
 $$;

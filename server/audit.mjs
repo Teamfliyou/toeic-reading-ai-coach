@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { clientIp } from "./rate-limit.mjs";
 
 export const AUDIT_ACTIONS = [
+  "org.manager_add", "org.manager_link", "org.students_bulk", "org.bill", "org.payment_mark", "school.manager_add", "school.manager_link", "school.manager_remove", "school.students_bulk", "school.payment_declare", "school.quote_request", "school.quote_accept", "school.quote_cancel",
   "login.success",
   "setup.first_admin",
   "user.create",

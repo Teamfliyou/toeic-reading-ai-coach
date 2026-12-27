@@ -27,7 +27,7 @@ create or replace function public.quote_request_track(p_hash text) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('client', r.client, 'contact', r.contact, 'email', r.email, 'createdAt', r.created_at,
     'students', r.students, 'months', r.months, 'priceCents', r.price_cents, 'discountPct', r.discount_pct,
-    'status', r.status, 'reply', r.reply, 'claimed', r.claimed_at is not null,
+    'schedule', r.schedule, 'status', r.status, 'reply', r.reply, 'claimed', r.claimed_at is not null,
     'quote', case when q.status in ('sent', 'accepted', 'refused') then public.quote_public(q.number, q.status, q.data) end,
     'expired', coalesce(q.status = 'sent' and (q.data->>'validUntil')::date < public.org_today(), false),
     'hasAccount', exists (select 1 from auth.users u where lower(u.email) = lower(r.email)))
@@ -38,7 +38,7 @@ $$;
 create or replace function public.quote_request_get(p_id uuid) returns jsonb
 language sql stable set search_path = '' as $$
   select jsonb_build_object('client', r.client, 'contact', r.contact, 'email', r.email, 'students', r.students, 'months', r.months,
-    'priceCents', r.price_cents, 'discountPct', r.discount_pct)
+    'priceCents', r.price_cents, 'discountPct', r.discount_pct, 'schedule', r.schedule, 'organizationId', r.organization_id, 'purpose', r.purpose)
   from public.quote_requests r where r.id = p_id;
 $$;
 
@@ -46,8 +46,8 @@ $$;
 create or replace function public.quote_request_access(p_id uuid, p_hash text) returns jsonb
 language plpgsql set search_path = '' as $$
 begin
-  update public.quote_requests set access_hash = p_hash, updated_at = now() where id = p_id;
-  if not found then raise exception 'Demande introuvable.'; end if;
+  update public.quote_requests set access_hash = p_hash, updated_at = now() where id = p_id and organization_id is null;
+  if not found then raise exception 'Demande introuvable, ou école déjà cliente : elle valide ce devis depuis son espace.'; end if;
   return jsonb_build_object('ok', true);
 end;
 $$;
@@ -60,9 +60,9 @@ begin
   select * into r from public.quote_requests where id = p_id for update;
   if r.id is null then raise exception 'Demande introuvable.'; end if;
   if r.quote_id is not null then raise exception 'Cette demande a déjà un devis.'; end if;
-  v := public.quote_save(null, null, p_data, p_prefix, p_actor);
+  v := public.quote_save(null, r.organization_id, p_data, p_prefix, p_actor);
   update public.quotes set status = 'sent' where id = (v->>'id')::uuid;
-  update public.quote_requests set quote_id = (v->>'id')::uuid, status = 'in_progress', reply = '', access_hash = p_hash, updated_at = now() where id = p_id;
+  update public.quote_requests set quote_id = (v->>'id')::uuid, status = 'in_progress', reply = '', access_hash = case when r.organization_id is null then p_hash end, updated_at = now() where id = p_id;
   return v;
 end;
 $$;
@@ -101,7 +101,7 @@ declare
   v_end date;
 begin
   select * into r from public.quote_requests where track_hash = p_hash or access_hash = p_hash for update;
-  if r.id is null then raise exception 'Ce lien n''est pas valable.'; end if;
+  if r.id is null or r.organization_id is not null then raise exception 'Ce lien n''est pas valable.'; end if;
   if r.claimed_at is not null then raise exception 'Cet espace est déjà ouvert : connectez-vous.'; end if;
   select * into q from public.quotes where id = r.quote_id for update;
   if q.id is null or q.status not in ('sent', 'accepted') or r.status not in ('new', 'in_progress') then raise exception 'Cette proposition n''est plus disponible.'; end if;
@@ -125,8 +125,18 @@ begin
   insert into public.organization_managers (organization_id, user_id, email, name) values (v_org, p_user, p_email, r.contact) on conflict do nothing;
   update public.quotes set status = 'accepted', organization_id = v_org, updated_at = now() where id = q.id;
   update public.quote_requests set claimed_at = now(), updated_at = now() where id = r.id;
+  -- Les échéances apparaissent aussitôt dans l'espace de l'école et dans l'administration.
+  perform public.quote_bill(q.id, public.org_today());
   return jsonb_build_object('organizationId', v_org, 'name', v_name, 'number', q.number);
 end;
+$$;
+
+-- Contrat en cours : dernier devis accepté, sans les simples ajouts de places.
+create or replace function public.org_main_quote(p_org uuid) returns public.quotes
+language sql stable set search_path = '' as $$
+  select q from public.quotes q left join public.quote_requests r on r.quote_id = q.id
+  where q.organization_id = p_org and q.status = 'accepted' and coalesce(r.purpose, 'new') <> 'seats'
+  order by q.updated_at desc limit 1;
 $$;
 
 -- Ce que le compte connecté peut ouvrir : les écoles qu'il gère, et si son propre accès est coupé.
@@ -136,8 +146,7 @@ language sql stable security definer set search_path = '' as $$
     select jsonb_agg(jsonb_build_object('id', o.id, 'name', o.name, 'open', o.status in ('trial', 'active'), 'seats', o.seats,
       'startsOn', o.starts_on, 'endsOn', o.ends_on,
       'students', (select count(*) from public.organization_students s where s.organization_id = o.id),
-      'quote', (select public.quote_public(q.number, q.status, q.data) from public.quotes q
-                where q.organization_id = o.id and q.status = 'accepted' order by q.updated_at desc limit 1)) order by lower(o.name))
+      'quote', (select public.quote_public(q.number, q.status, q.data) from public.org_main_quote(o.id) q where q.id is not null)) order by lower(o.name))
     from public.organization_managers m join public.organizations o on o.id = m.organization_id where m.user_id = p_user), '[]'::jsonb));
 $$;
 
@@ -164,6 +173,12 @@ language sql stable set search_path = '' as $$
 $$;
 
 -- ===== Administration =====
+create or replace function public.manager_invited(p_user uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from auth.users u where u.id = p_user and coalesce(u.raw_app_meta_data->>'lernoviq_invited', '') = 'true' and u.last_sign_in_at is null
+    and not exists (select 1 from public.student_activations a where a.user_id = u.id and a.used_at is not null));
+$$;
+
 create or replace function public.org_set_status(p_id uuid, p_status text) returns jsonb
 language plpgsql set search_path = '' as $$
 declare v_name text;
@@ -174,10 +189,12 @@ begin
 end;
 $$;
 
+-- `canInvite` : compte créé par invitation et jamais ouvert, seul cas où un nouveau lien est possible.
 create or replace function public.org_managers(p_org uuid) returns jsonb
-language sql stable set search_path = '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', user_id, 'email', email, 'name', name, 'createdAt', created_at) order by created_at), '[]'::jsonb)
-  from public.organization_managers where organization_id = p_org;
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('id', m.user_id, 'email', m.email, 'name', m.name, 'createdAt', m.created_at,
+    'canInvite', public.manager_invited(m.user_id)) order by m.created_at), '[]'::jsonb)
+  from public.organization_managers m where m.organization_id = p_org;
 $$;
 
 create or replace function public.org_manager_remove(p_org uuid, p_user uuid) returns jsonb
@@ -195,7 +212,8 @@ begin
   foreach f in array array['quote_public(text, text, jsonb)', 'quote_request_track(text)', 'quote_request_get(uuid)', 'quote_request_access(uuid, text)',
     'quote_request_accept(uuid, jsonb, text, text, text)', 'quote_request_refuse(uuid, text)', 'quote_request_decline(text)',
     'quote_request_claim(text, uuid, text)', 'school_context(uuid)', 'school_add_student(uuid, uuid, text, text, text, text, boolean)',
-    'student_shared(uuid, uuid)', 'org_set_status(uuid, text)', 'org_managers(uuid)', 'org_manager_remove(uuid, uuid)'] loop
+    'student_shared(uuid, uuid)', 'org_set_status(uuid, text)', 'org_managers(uuid)', 'org_manager_remove(uuid, uuid)',
+    'org_main_quote(uuid)', 'manager_invited(uuid)'] loop
     execute format('revoke all on function public.%s from public, anon, authenticated', f);
     execute format('grant execute on function public.%s to service_role', f);
   end loop;

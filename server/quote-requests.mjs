@@ -14,7 +14,7 @@ import { bearerToken, verifyToken } from "./auth.mjs";
 import { rpc } from "./bank/db.mjs";
 import { authAdmin } from "./organizations.mjs";
 import { publicPricing, readPricing } from "./pricing.mjs";
-import { parseQuoteRequest, readSettings } from "./quotes.mjs";
+import { acceptRequest, parseQuoteRequest, readSettings } from "./quotes.mjs";
 import { checkRateLimit, clientIp } from "./rate-limit.mjs";
 import { reporterHash } from "./report.mjs";
 
@@ -50,7 +50,7 @@ export async function readJson(req, max = 16 * 1024) {
 }
 
 /** Demande complète : prix et durée doivent faire partie de ceux que le site propose. */
-async function parsePublic(body) {
+export async function parsePublic(body) {
   const data = parseQuoteRequest(body);
   if (!data.contact) throw new Error("Indiquez votre prénom et votre nom.");
   if (!data.email) throw new Error("Indiquez votre adresse e-mail.");
@@ -59,7 +59,7 @@ async function parsePublic(body) {
   const commitment = pricing.commitments.find((c) => c.months === data.months);
   if (!commitment) throw new Error("Choisissez une durée d'engagement proposée.");
   if (data.priceCents === null || data.priceCents % 100 || data.priceCents < pricing.minCents || data.priceCents > pricing.maxCents) throw new Error("Choisissez un prix par élève proposé.");
-  return { ...data, discountPct: commitment.pct };
+  return { ...data, discountPct: commitment.pct, pricing };
 }
 
 /** Étape de la demande, telle que la page de suivi l'affiche. */
@@ -69,6 +69,19 @@ export function trackState(r) {
   if (!r.quote) return "pending";
   if (r.quote.status === "refused") return "declined";
   return r.expired ? "expired" : "proposal";
+}
+
+/** Réponse immédiate, si elle est activée. Un besoin particulier est toujours lu par une personne. */
+export async function autoAccept(requestId, { message }, enabled) {
+  if (!enabled || message) return false;
+  try {
+    await acceptRequest(requestId, { actor: "automatique" });
+    return true;
+  } catch (error) {
+    // La demande est enregistrée : elle attend simplement l'administration.
+    console.warn(`Devis automatique impossible : ${error.message}`);
+    return false;
+  }
 }
 
 async function create(req, res, body, ip) {
@@ -81,8 +94,11 @@ async function create(req, res, body, ip) {
     return error?.status >= 500 ? send(res, 503, { error: DOWN }) : send(res, 400, { error: error.message });
   }
   const token = newToken();
-  const saved = await rpc("quote_request_add", { p_data: { ...data, trackHash: tokenHash(token) }, p_source: "site", p_hash: reporterHash(ip) });
-  return saved?.ok ? send(res, 201, { ok: true, token }) : send(res, 429, { error: RATE });
+  const { pricing, ...request } = data;
+  const saved = await rpc("quote_request_add", { p_data: { ...request, trackHash: tokenHash(token) }, p_source: "site", p_hash: reporterHash(ip) });
+  if (!saved?.ok) return send(res, 429, { error: RATE });
+  await autoAccept(saved.id, request, pricing.autoAccept === "all");
+  return send(res, 201, { ok: true, token });
 }
 
 async function access(req, res, body, p_hash, request) {

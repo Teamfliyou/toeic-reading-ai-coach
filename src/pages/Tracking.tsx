@@ -1,11 +1,13 @@
 // Lernoviq est la propriété de Zayd Fliyou. © 2026 Zayd Fliyou.
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import CopyButton from "@/components/admin/CopyButton";
+import { PrintQuote } from "@/components/admin/QuotePaper";
+import "@/components/admin/admin.css";
 import SitePage from "@/components/SiteHeader";
 import { useAuth } from "@/lib/AuthContext";
 import { currentTrackingToken, trackingUrl } from "@/lib/activation";
 import { euros, frDate } from "@/lib/organizations";
-import { isServiceFee } from "@/lib/quotes";
+import { installments, isServiceFee, SCHEDULE_LABELS } from "@/lib/quotes";
 import { acceptQuote, declineQuote, priceSummary, trackRequest, useSchool, type PublicQuote, type Tracking as Info } from "@/lib/school";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -53,6 +55,7 @@ export default function Tracking() {
               <div><dt>Élèves</dt><dd>{info.students.toLocaleString("fr-FR")}</dd></div>
               <div><dt>Prix par élève et par mois</dt><dd>{euros(info.priceCents)}</dd></div>
               <div><dt>Engagement</dt><dd>{info.months} mois</dd></div>
+              <div><dt>Paiement</dt><dd>{SCHEDULE_LABELS[info.schedule]}</dd></div>
             </dl></section>
           )}
         </>}
@@ -64,6 +67,7 @@ export default function Tracking() {
 /** Devis en clair ; `asked` montre ce qui a changé par rapport à la demande. */
 export function QuoteSummary({ quote: q, asked = null }: { quote: PublicQuote; asked?: Info | null }) {
   const sum = priceSummary(q);
+  const plan = installments(sum.total, q.months, q.schedule);
   const taxed = q.vatPct > 0;
   const was = (before: number | null | undefined, now: number, show: (n: number) => string) => asked && before !== null && before !== undefined && before !== now && <del>{show(before)}</del>;
   return (
@@ -79,9 +83,11 @@ export function QuoteSummary({ quote: q, asked = null }: { quote: PublicQuote; a
         <div><dt>Soit par mois{q.extras.some((e) => !isServiceFee(e, q.months)) && ", hors lignes ajoutées"}</dt><dd>{euros(sum.monthlyNet)}{taxed && " HT"}</dd></div>
         {taxed && <div><dt>Total HT</dt><dd>{euros(sum.net)}</dd></div>}
         <div><dt>Total sur {q.months} mois{taxed && ", TVA comprise"}</dt><dd>{euros(sum.total)}</dd></div>
+        <div><dt>Paiement</dt><dd>{SCHEDULE_LABELS[q.schedule ?? "once"]}{plan.count > 1 && ` : ${plan.count} × ${euros(plan.cents)}`}</dd></div>
       </dl>
       {!taxed && q.vatNote && <p className="lexora-subtle">{q.vatNote}</p>}
       {q.terms && <p className="lexora-subtle track-lines" style={{ margin: "12px 0 0" }}>{q.terms}</p>}
+      <div style={{ marginTop: 18 }}><PrintQuote quote={q} /></div>
     </section>
   );
 }

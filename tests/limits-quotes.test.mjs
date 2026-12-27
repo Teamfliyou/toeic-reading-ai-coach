@@ -23,7 +23,7 @@ before(async () => {
     create table auth.users (id uuid primary key, email text unique, raw_app_meta_data jsonb default '{}', last_sign_in_at timestamptz);
     create function auth.uid() returns uuid language sql stable as $$ select null::uuid $$;
     create table public.user_attempts (id uuid primary key default gen_random_uuid(), user_id uuid, correct boolean, created_at timestamptz default now());`);
-  for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "limits_quotes.sql", "quote_requests.sql", "quote_requests.sql", "school_access.sql", "school_access.sql"]) await db.exec(read(f));
+  for (const f of ["app_settings.sql", "organizations.sql", "limits_quotes.sql", "limits_quotes.sql", "quote_requests.sql", "quote_requests.sql", "school_access.sql", "school_access.sql", "school_management.sql", "school_management.sql"]) await db.exec(read(f));
 });
 after(async () => { globalThis.fetch = originalFetch; clearSupabaseEnv(); await db.close(); });
 beforeEach(async () => {
@@ -188,7 +188,7 @@ test("migration des demandes absente : les devis restent accessibles", async () 
   try {
     const { status, data } = await call("quotes");
     assert.equal(status, 200);
-    assert.match(data.requestsError, /quote_requests\.sql/);
+    assert.match(data.requestsError, /production_a_executer\.sql/);
   } finally {
     await db.exec("alter function public.quote_request_list_off() rename to quote_request_list");
   }

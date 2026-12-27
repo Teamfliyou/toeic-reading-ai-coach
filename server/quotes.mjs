@@ -85,6 +85,8 @@ export function parseQuoteSettings(input) {
   };
 }
 
+export const SCHEDULES = ["once", "quarter", "month"];
+const scheduleOf = (value) => (SCHEDULES.includes(value) ? value : "once");
 export const KINDS = ["", "school", "administration", "company", "other"];
 /** Demande de devis : seul le nom du client est obligatoire (une demande notée au téléphone est souvent incomplète). */
 export function parseQuoteRequest(input) {
@@ -96,6 +98,7 @@ export function parseQuoteRequest(input) {
     message: long(input?.message, 2000),
     kind: KINDS.includes(input?.kind) ? input.kind : "",
     priceCents: optionalInt(input?.priceCents, "Prix par élève", 0, 1_000_000),
+    schedule: scheduleOf(input?.schedule),
   };
 }
 
@@ -112,6 +115,7 @@ export function parseQuote(input) {
     limitCents: integer(input?.limitCents, "Budget IA par élève", 0, 100_000),
     feeCents: integer(input?.feeCents, "Frais de service", 0, 1_000_000),
     daily: optionalInt(input?.daily, DAILY, 1, 500),
+    schedule: scheduleOf(input?.schedule), dueDays: optionalInt(input?.dueDays, "Délai de paiement (0 à 120 jours)", 0, 120) ?? 30,
     description: long(input?.description, 2000),
     extras: extras.map((e) => {
       const label = line(e?.label, 200);
@@ -126,11 +130,11 @@ export function parseQuote(input) {
 }
 
 /** Demandes : même message clair que les devis si leur migration n'a pas encore été exécutée. */
-async function requestsDb(name, args) {
+export async function requestsDb(name, args) {
   try {
     return await rpc(name, args);
   } catch (error) {
-    if (/^Migration manquante/.test(error.message)) throw new BankError("Migration manquante : exécutez supabase/quote_requests.sql puis supabase/school_access.sql dans Supabase (SQL Editor).", { status: 503, expose: true });
+    if (/^Migration manquante/.test(error.message)) throw new BankError("Migration manquante : exécutez supabase/production_a_executer.sql dans Supabase (SQL Editor).", { status: 503, expose: true });
     throw error;
   }
 }
@@ -144,7 +148,9 @@ async function quoteFromRequest(requestId) {
   if (!r.email || !r.students || !r.months || r.priceCents === null) throw new Error("Cette demande est incomplète : faites le devis à la main.");
   const settings = await readSettings();
   const pricing = await readPricing();
-  const level = await levelOf(pricing, r.priceCents);
+  // Places en plus : mêmes conditions que le contrat en cours, sans nouveaux frais de service.
+  const contract = r.purpose === "seats" ? (await requestsDb("org_contract", { p_org: r.organizationId }))?.quote : null;
+  const level = contract ? { limitCents: contract.limitCents, feeCents: contract.feeCents, daily: contract.daily } : await levelOf(pricing, r.priceCents);
   return {
     prefix: settings.prefix,
     data: parseQuote({
@@ -152,9 +158,18 @@ async function quoteFromRequest(requestId) {
       client: { name: r.client, contact: r.contact, email: r.email },
       issuedOn: plusDays(0), validUntil: plusDays(settings.validityDays),
       students: r.students, months: r.months, limitCents: level.limitCents, feeCents: level.feeCents, daily: level.daily,
-      description: levelText(level), extras: serviceFee(pricing.orgCents, r.months), discountPct: r.discountPct, vatPct: settings.vatPct, vatNote: settings.vatNote, terms: settings.terms,
+      schedule: r.schedule, dueDays: pricing.dueDays,
+      description: contract ? "Places supplémentaires, aux mêmes conditions que le contrat en cours et jusqu'à sa fin." : levelText(level),
+      extras: contract ? [] : serviceFee(pricing.orgCents, r.months), discountPct: r.discountPct, vatPct: settings.vatPct, vatNote: settings.vatNote, terms: settings.terms,
     }),
   };
+}
+
+/** Crée et propose le devis d'une demande. `hash` : empreinte du lien à transmettre, s'il y en a un. */
+export async function acceptRequest(requestId, { hash = null, actor }) {
+  const { data, prefix } = await quoteFromRequest(requestId);
+  const saved = await requestsDb("quote_request_accept", { p_id: requestId, p_data: data, p_prefix: prefix, p_hash: hash, p_actor: actor });
+  return { ...saved, students: data.students, months: data.months };
 }
 
 /** Une panne des demandes ne doit jamais empêcher d'ouvrir les devis. */
@@ -215,11 +230,10 @@ export async function handleBillingAction(action, { req, res, user, json, readBo
     }
     if (action === "quote-request-accept") {
       const requestId = uuid(body.requestId);
-      const { data, prefix } = await quoteFromRequest(requestId);
       const token = randomBytes(32).toString("base64url");
-      const saved = await requestsDb("quote_request_accept", { p_id: requestId, p_data: data, p_prefix: prefix, p_hash: tokenHash(token), p_actor: user.username });
-      await audit("quote.request_accept", saved.number, { eleves: data.students, mois: data.months });
-      return json(res, 200, { ...saved, token });
+      const { id, number, students, months } = await acceptRequest(requestId, { hash: tokenHash(token), actor: user.username });
+      await audit("quote.request_accept", number, { eleves: students, mois: months });
+      return json(res, 200, { id, number, token });
     }
     if (action === "quote-request-refuse") {
       const requestId = uuid(body.requestId);
@@ -266,8 +280,11 @@ export async function handleBillingAction(action, { req, res, user, json, readBo
       // « Proposer à l'école » : le devis modifié apparaît aussitôt sur sa page de suivi.
       let token;
       if (requestId && !warning && body.propose === true) {
-        token = randomBytes(32).toString("base64url");
-        await requestsDb("quote_request_access", { p_id: requestId, p_hash: tokenHash(token) });
+        // Une école déjà cliente valide le devis depuis son espace : aucun lien à lui envoyer.
+        if (!(await requestsDb("quote_request_get", { p_id: requestId }))?.organizationId) {
+          token = randomBytes(32).toString("base64url");
+          await requestsDb("quote_request_access", { p_id: requestId, p_hash: tokenHash(token) });
+        }
         await db("quote_status", { p_id: saved.id, p_status: "sent" });
         await audit("quote.status", saved.number, { statut: "sent" });
       }
